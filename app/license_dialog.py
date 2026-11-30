@@ -9,13 +9,23 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from license_core import machine_id, save_license, validate_license_key
+from license_core import is_licensed, machine_id, save_license, validate_license_key
 
 
 class LicenseDialog(tk.Toplevel):
     """Modal activation dialog.  ``result`` is True when activation succeeded."""
 
     def __init__(self, parent: tk.Tk | None = None) -> None:
+        # Ensure there is always a root window so Toplevel works correctly
+        # even when called before the main App() is constructed.
+        if parent is None:
+            root = tk.Tk()
+            root.withdraw()
+            parent = root
+            self._owns_root = True
+        else:
+            self._owns_root = False
+
         super().__init__(parent)
         self.title("RecapUpgrade — License Activation")
         self.resizable(False, False)
@@ -23,14 +33,18 @@ class LicenseDialog(tk.Toplevel):
         self._mid = machine_id()
 
         self._build()
+        self.update_idletasks()          # realise geometry before centering
+        self.deiconify()
         self._center()
         self.grab_set()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.wait_window(self)
 
+        if self._owns_root:
+            parent.destroy()
+
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
-        pad = {"padx": 18, "pady": 10}
         frame = ttk.Frame(self, padding=16)
         frame.pack(fill="both", expand=True)
 
@@ -109,8 +123,15 @@ class LicenseDialog(tk.Toplevel):
 
     # ------------------------------------------------------------------ helpers
     def _center(self) -> None:
+        self.update_idletasks()
         w = self.winfo_width()
         h = self.winfo_height()
         x = (self.winfo_screenwidth() // 2) - (w // 2)
         y = (self.winfo_screenheight() // 2) - (h // 2)
         self.geometry(f"{w}x{h}+{x}+{y}")
+
+
+def show_license_dialog() -> bool:
+    """Show the license dialog and return True if activation succeeded."""
+    dlg = LicenseDialog()
+    return bool(dlg.result)

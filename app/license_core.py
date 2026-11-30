@@ -6,7 +6,7 @@ can generate a key for any machine ID; a user cannot forge a key without the
 secret.
 
 The same :data:`DEVELOPER_SECRET` must be embedded in both the shipped app and
-the key-generator tool.  Rotate it before a real release.
+the key-generator tool.  ROTATE BEFORE SHIPPING.
 """
 from __future__ import annotations
 
@@ -35,27 +35,56 @@ def _run(cmd: str) -> str:
     """Run a shell command and return stripped stdout, or ``""`` on failure."""
     try:
         out = subprocess.check_output(
-            cmd, shell=True, stderr=subprocess.DEVNULL, timeout=6
+            cmd, shell=True, stderr=subprocess.DEVNULL, timeout=8
         )
         return out.decode("utf-8", errors="ignore").strip()
     except Exception:
         return ""
 
 
+def _first_non_header_line(output: str) -> str:
+    """Return the first meaningful data line from a wmic/reg query output.
+
+    wmic / reg query outputs look like:
+
+        UUID
+        C8FB....      <- actual value
+
+    or blank lines.  We skip header lines and blank lines.
+    """
+    for line in output.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        # Skip common wmic/reg header words
+        if line.lower() in {"uuid", "serialnumber", "machineguid", "name", "value"}:
+            continue
+        # Skip reg query separator lines like "---------------------------"
+        if set(line) <= set("- HKEY"):
+            continue
+        return line
+    return ""
+
+
 def _machine_parts() -> list[str]:
     parts: list[str] = []
-    parts.append(_run("wmic csproduct get uuid"))          # system UUID
-    parts.append(_run("wmic volume get serialnumber"))     # disk serials
-    parts.append(str(uuid.getnode()))                      # MAC address
+    parts.append(_first_non_header_line(_run("wmic csproduct get uuid")))          # system UUID
+    parts.append(_first_non_header_line(_run("wmic volume get serialnumber")))     # disk serials
+    parts.append(str(uuid.getnode()))                                              # MAC address
     parts.append(
-        _run(r'reg query "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography" /v MachineGuid')
-    )                                                      # Windows Crypto GUID
+        _first_non_header_line(
+            _run(r'reg query "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography" /v MachineGuid')
+        )
+    )                                                                              # Windows Crypto GUID
     return parts
 
 
 def machine_id() -> str:
     """Return a stable, machine-unique ID like ``RU-XXXX-XXXX-XXXX-XXXX``."""
     raw = "|".join(p for p in _machine_parts() if p)
+    if not raw:
+        # Absolute fallback: use the node MAC address only.
+        raw = str(uuid.getnode())
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     groups = [digest[i : i + 4] for i in range(0, 16, 4)]
     return "RU-" + "-".join(groups).upper()
@@ -91,12 +120,16 @@ def license_path() -> Path:
 
 
 def save_license(machine_id_value: str, key: str) -> None:
+    from datetime import datetime
+
     data = {
         "machine_id": machine_id_value,
         "license_key": key.replace("-", "").upper(),
-        "activated_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+        "activated_at": datetime.utcnow().isoformat() + "Z",
     }
-    license_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    p = license_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def load_license() -> dict | None:

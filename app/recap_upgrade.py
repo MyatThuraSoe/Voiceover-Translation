@@ -171,13 +171,12 @@ def main(argv: list[str]) -> int:
     if is_frozen():
         import os as _os
         if _os.environ.get("RECAP_LICENSE_BYPASS", "").strip() in ("1", "true", "yes"):
-            print("⚠️ License bypass active (RECAP_LICENSE_BYPASS) — unlicensed use allowed.")
+            print("License bypass active (RECAP_LICENSE_BYPASS) — unlicensed use allowed.")
         else:
             from license_core import is_licensed
-            from license_dialog import LicenseDialog
+            from license_dialog import show_license_dialog
             if not is_licensed():
-                dlg = LicenseDialog()
-                if not dlg.result:
+                if not show_license_dialog():
                     return 0
 
     from controller import App
