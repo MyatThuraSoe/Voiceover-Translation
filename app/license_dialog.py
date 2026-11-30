@@ -12,36 +12,27 @@ from tkinter import messagebox, ttk
 from license_core import is_licensed, machine_id, save_license, validate_license_key
 
 
-class LicenseDialog(tk.Toplevel):
+class LicenseDialog(tk.Tk):
     """Modal activation dialog.  ``result`` is True when activation succeeded."""
 
-    def __init__(self, parent: tk.Tk | None = None) -> None:
-        # Ensure there is always a root window so Toplevel works correctly
-        # even when called before the main App() is constructed.
-        if parent is None:
-            root = tk.Tk()
-            root.withdraw()
-            parent = root
-            self._owns_root = True
-        else:
-            self._owns_root = False
-
-        super().__init__(parent)
+    def __init__(self) -> None:
+        super().__init__()
         self.title("RecapUpgrade — License Activation")
         self.resizable(False, False)
         self.result = False
         self._mid = machine_id()
 
         self._build()
-        self.update_idletasks()          # realise geometry before centering
-        self.deiconify()
-        self._center()
-        self.grab_set()
-        self.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.wait_window(self)
 
-        if self._owns_root:
-            parent.destroy()
+        # Realise geometry before centring, then bring the window to the front.
+        self.deiconify()
+        self.update_idletasks()
+        self._center()
+        self.lift()
+        self.focus_force()
+
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.mainloop()
 
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
