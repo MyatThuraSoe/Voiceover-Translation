@@ -49,7 +49,7 @@ import javax.swing.border.EmptyBorder;
 public class KeyGenerator extends JFrame {
 
     // Must match app/license_core.py DEVELOPER_SECRET exactly
-    private static final String DEVELOPER_SECRET = "recap-upgrade-v1-license-secret-change-me";
+    private static final String DEVELOPER_SECRET = System.getenv("RECAP_LICENSE_SECRET");
     private static final String RECORDS_FILE = "key_generator/records.json";
 
     private JTextField machineIdField;
