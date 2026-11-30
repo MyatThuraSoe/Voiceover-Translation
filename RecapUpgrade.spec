@@ -109,7 +109,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,          # worker stdout pipe; hidden immediately for the GUI
+    console=False,          # GUI app - no console window. Workers are separate subprocesses.
     icon=str(ROOT / "assets" / "RecapUpgrade.ico"),
     version=str(ROOT / "assets" / "version_info.txt"),
 )
