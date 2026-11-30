@@ -370,7 +370,7 @@ class PresetManager:
             set_var("edge_tts_ssml", bool(settings["edge_tts_ssml"]))
         if "subtitles" in settings and hasattr(controller, "subtitle_controls"):
             try:
-                controller.subtitle_controls.load_values(dict(settings["subtitles"] or {}))
+                controller.subtitle_controls.load_values(dict(settings["subtitles"] or {}), notify=False)
             except Exception as exc:
                 warnings.append(f"subtitles: {exc}")
         return warnings

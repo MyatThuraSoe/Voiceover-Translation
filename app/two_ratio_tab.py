@@ -13,6 +13,7 @@ import json
 import shutil
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -110,15 +111,18 @@ def _preview_title_font(app) -> tuple[str, bool]:
 class StylePanel(ttk.Frame):
     """All style controls and per-video overlays for one output video."""
 
-    def __init__(self, master, *, app, name: str, ratio: str, on_change, letter: str = "A") -> None:
+    def __init__(self, master, *, app, name: str, ratio: str, on_change, letter: str = "A",
+                 on_ratio_change=None) -> None:
         super().__init__(master, padding=(8, 6))
         self.app = app
         self.name = name
         self.letter = letter
         self.on_change = on_change
+        self.on_ratio_change = on_ratio_change
         self.preview: RatioPreview | None = None
         self.scroll_canvas = None
         self._loading = False
+        self._applied_ratio = canonical_ratio(ratio)
         self._labels: list[tuple[tk.Variable, ttk.Label, str]] = []
 
         self.ratio = tk.StringVar(value=ratio)
@@ -145,6 +149,7 @@ class StylePanel(ttk.Frame):
         self.extra_pos = [0.50, 0.84]
         self.extra_pos_vars = [tk.StringVar(value="0.50"), tk.StringVar(value="0.84")]
 
+        self._crop_token = 0
         self.blur_boxes: list[dict[str, float]] = []
         self.selected_blur: int | None = None
         self.custom_overlays: list[dict] = []
@@ -180,8 +185,10 @@ class StylePanel(ttk.Frame):
         video.grid(row=row, column=0, sticky="ew", pady=(0, 8))
         video.columnconfigure(1, weight=1)
         ttk.Label(video, text="Ratio").grid(row=0, column=0, sticky="w", pady=3)
-        ttk.Combobox(video, textvariable=self.ratio, values=OUTPUT_RATIOS, state="readonly",
-                     width=10).grid(row=0, column=1, sticky="w", pady=3)
+        ratio_combo = ttk.Combobox(video, textvariable=self.ratio, values=OUTPUT_RATIOS, state="readonly",
+                                   width=10)
+        ratio_combo.grid(row=0, column=1, sticky="w", pady=3)
+        ratio_combo.bind("<<ComboboxSelected>>", lambda _e: self._ratio_selected())
         ttk.Label(video, text="Fill").grid(row=1, column=0, sticky="w", pady=3)
         ttk.Combobox(video, textvariable=self.fill, values=tuple(FILL_LABELS.values()),
                      state="readonly").grid(row=1, column=1, sticky="ew", pady=3)
@@ -297,7 +304,7 @@ class StylePanel(ttk.Frame):
                         command=self._changed).grid(row=13, column=0, columnspan=3, sticky="w")
         self._number(advanced, 14, "Duck %", self.duck_level, 10, 80)
 
-        for var in (self.ratio, self.fill, self.quality, self.title_text, self.title_size,
+        for var in (self.fill, self.quality, self.title_text, self.title_size,
                     self.extra_text, self.extra_size, self.extra_opacity, self.logo_path,
                     self.logo_size, self.logo_opacity, self.crop_aspect):
             var.trace_add("write", lambda *_a: self._changed())
@@ -378,6 +385,20 @@ class StylePanel(ttk.Frame):
     def _changed(self) -> None:
         if not self._loading:
             self.on_change()
+
+    def _ratio_selected(self) -> None:
+        """A user-picked ratio must restore that ratio's style, not overwrite it."""
+        if self._loading:
+            return
+        current = canonical_ratio(self.ratio.get())
+        previous = self._applied_ratio
+        if current == previous:
+            return
+        self._applied_ratio = current
+        if self.on_ratio_change is not None:
+            self.on_ratio_change(self, previous, current)
+        else:
+            self._changed()
 
     def _browse_logo(self) -> None:
         path = filedialog.askopenfilename(title=f"Logo for {self.name}",
@@ -620,6 +641,9 @@ class StylePanel(ttk.Frame):
             return
         ffmpeg = _tool_path(self.app.cfg, "ffmpeg")
         ffprobe = _tool_path(self.app.cfg, "ffprobe")
+        self._crop_token += 1
+        token = self._crop_token
+        ratio = self._applied_ratio
         self._log("🔍 Auto-detecting black bars (ffmpeg cropdetect)...")
 
         def work() -> None:
@@ -628,12 +652,23 @@ class StylePanel(ttk.Frame):
                 result = detect_black_bars(ffprobe, ffmpeg, source, duration_sample=10.0)
             except Exception as exc:                       # noqa: BLE001
                 result = {"error": str(exc)}
-            self.after(0, lambda: self._apply_crop_detection(result))
+            self.after(0, lambda: self._apply_crop_detection(result, token, source, ratio))
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _apply_crop_detection(self, payload) -> None:
+    def _apply_crop_detection(self, payload, token: int | None = None,
+                              source: str | None = None, ratio: str | None = None) -> None:
         if not isinstance(payload, dict):
+            return
+        try:
+            stale = (token is not None and token != self._crop_token) or \
+                    (source is not None and source != self.app.source.get().strip()) or \
+                    (ratio is not None and ratio != self._applied_ratio) or \
+                    not self.winfo_exists()
+        except tk.TclError:
+            stale = True
+        if stale:
+            self._log("↩️ Auto crop result ignored: the source or ratio changed while it was running")
             return
         if payload.get("error"):
             self._log(f"⚠️ Auto crop failed: {payload['error']}")
@@ -681,6 +716,7 @@ class StylePanel(ttk.Frame):
             if not values.get("output_ratio"):
                 values = default_profile_for_ratio(self.ratio.get())
             self.ratio.set(canonical_ratio(values.get("output_ratio"), self.ratio.get()))
+            self._applied_ratio = canonical_ratio(self.ratio.get())
             self.fill.set(self.app._fill_label(str(values.get("frame_fill") or "blur")))
             self.quality.set(self.app._quality_label(str(values.get("video_quality") or "1080")))
             self.zoom.set(_as_float(values.get("zoom_factor"), 1.0))
@@ -738,37 +774,44 @@ class StylePanel(ttk.Frame):
             self._rebuild_overlay_rows()
             if "subtitles" in values:
                 try:
-                    self.subtitles.load_values(dict(values["subtitles"] or {}))
-                except Exception:
-                    pass
+                    self.subtitles.load_values(dict(values["subtitles"] or {}), notify=False)
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"⚠️ {self.name} subtitle profile skipped: {exc}")
             self._format_labels()
         finally:
             self._loading = False
+        if self.preview is not None:
+            self.preview.redraw()
 
     def profile(self) -> dict:
         """Return a complete style profile for this video."""
+        try:
+            subtitles = self.subtitles.values()
+        except (ValueError, tk.TclError):
+            # An in-progress numeric edit must not abort autosave or the preview.
+            subtitles = dict(self.app.cfg.get("subtitles") or {})
         overlays = {
             "title_text": self.title_text.get().strip(),
-            "title_font_size": int(self.title_size.get()),
-            "title_position": [float(v) for v in self.title_pos],
+            "title_font_size": _as_int(self.title_size.get(), 54),
+            "title_position": [_as_float(v, 0.5) for v in self.title_pos],
             "title_box_enabled": bool(self.title_box_enabled.get()),
-            "title_box_opacity": max(0, min(100, int(self.title_box_opacity.get()))),
+            "title_box_opacity": int(_clamp(_as_int(self.title_box_opacity.get(), 57), 0, 100)),
             "logo_enabled": bool(self.logo_enabled.get()),
             "logo_path": self.logo_path.get().strip() if self.logo_enabled.get() else "",
-            "logo_width_fraction": float(self.logo_size.get()),
-            "logo_opacity": float(self.logo_opacity.get()),
-            "logo_position": [float(v) for v in self.logo_pos],
+            "logo_width_fraction": _as_float(self.logo_size.get(), 0.16),
+            "logo_opacity": _as_float(self.logo_opacity.get(), 0.65),
+            "logo_position": [_as_float(v, 0.5) for v in self.logo_pos],
             "extra_text": self.extra_text.get().strip(),
-            "extra_text_font_size": int(self.extra_size.get()),
-            "extra_text_opacity": float(self.extra_opacity.get()),
-            "extra_text_position": [float(v) for v in self.extra_pos],
-            "subtitles": self.subtitles.values(),
+            "extra_text_font_size": _as_int(self.extra_size.get(), 42),
+            "extra_text_opacity": _as_float(self.extra_opacity.get(), 0.65),
+            "extra_text_position": [_as_float(v, 0.5) for v in self.extra_pos],
+            "subtitles": subtitles,
         }
         settings = {
             "output_ratio": canonical_ratio(self.ratio.get()),
             "frame_fill": self._fill_code(),
             "video_quality": next((code for code, label in QUALITY_LABELS.items() if label == self.quality.get()), "1080"),
-            "zoom_factor": float(self.zoom.get()),
+            "zoom_factor": _as_float(self.zoom.get(), 1.0),
             "mirror_video": bool(self.mirror.get()),
             "overlays": overlays,
             "crop": self._crop_values(),
@@ -777,7 +820,7 @@ class StylePanel(ttk.Frame):
             "custom_overlays": [normalize_overlay(overlay, i + 1) for i, overlay in enumerate(self.custom_overlays)],
             "audio_ducking": {
                 "enabled": bool(self.duck_enabled.get()),
-                "duck_volume_percent": int(self.duck_level.get()),
+                "duck_volume_percent": _as_int(self.duck_level.get(), 30),
             },
         }
         return profile_from_settings(settings)
@@ -805,6 +848,7 @@ class RatioPreview(ttk.Frame):
         self._overlay_cache: dict[tuple, tk.PhotoImage] = {}
         self._overlay_photos: list = []
         self._subtitle_key: str | None = None
+        self._subtitle_wanted_key: str | None = None
         self._subtitle_path: str | None = None
         self._subtitle_busy = False
         self._subtitle_photo = None
@@ -830,6 +874,9 @@ class RatioPreview(ttk.Frame):
         self.canvas.bind("<ButtonPress-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._motion)
         self.canvas.bind("<ButtonRelease-1>", self._release)
+        # A blur drag that ends over the tool column must still finish; otherwise
+        # the editor stays stuck in draw mode and the box is never saved.
+        self.winfo_toplevel().bind_all("<ButtonRelease-1>", self._release_anywhere, add="+")
         self.canvas.bind("<Double-Button-1>", self._double_click)
         self.canvas.bind("<Configure>", self._resized)
         self.canvas.bind("<MouseWheel>", self._wheel_seek)
@@ -885,6 +932,7 @@ class RatioPreview(ttk.Frame):
         self.canvas.configure(height=height)
         self._canvas_size = (max(1, self.canvas.winfo_width() or PREVIEW_BASE_WIDTH), height)
         self.redraw()
+        self._save_preview_size()
         if self._resize_job is not None:
             self.after_cancel(self._resize_job)
         self._resize_job = self.after(220, self.refresh)
@@ -1077,7 +1125,7 @@ class RatioPreview(ttk.Frame):
         size = max(10, round(int(self.panel.title_size.get()) * pw / max(1, self._frame_size[0])))
         font_path, use_font_path = _preview_title_font(self.app)
         photo = self._text_overlay_photo(
-            "title", text, size, font_path, use_font_path, int(pw * 0.98), 1.0, pw,
+            "title", text, size, font_path, use_font_path, int(pw * 0.78), 1.0, pw,
             box_enabled=bool(self.panel.title_box_enabled.get()),
             box_opacity=max(0, min(100, int(self.panel.title_box_opacity.get()))),
         )
@@ -1131,9 +1179,9 @@ class RatioPreview(ttk.Frame):
         for i, overlay in enumerate(self.panel.custom_overlays[:MAX_CUSTOM_OVERLAYS]):
             if not overlay.get("enabled", True) or not overlay_visible_at(overlay, now):
                 continue
-            x = ox + float(overlay["x_percent"]) * pw
-            y = oy + float(overlay["y_percent"]) * ph
             width = max(20, int(float(overlay["width_percent"]) * pw))
+            x = ox + _clamp(float(overlay["x_percent"]) * pw, 0.0, pw - width)
+            y = oy + _clamp(float(overlay["y_percent"]) * ph, 0.0, ph - 8)
             path = str(overlay.get("path") or "")
             tags = ("editor", "custom_overlay", f"custom_{i}")
             opacity = _as_float(overlay.get("opacity"), 0.9)
@@ -1165,6 +1213,7 @@ class RatioPreview(ttk.Frame):
         identity = dict(values)
         identity.pop("position", None)
         key = json.dumps([identity, list(frame), self.app._target_code()], sort_keys=True)
+        self._subtitle_wanted_key = key
         if key != self._subtitle_key and not self._subtitle_busy:
             self._subtitle_busy = True
 
@@ -1179,10 +1228,18 @@ class RatioPreview(ttk.Frame):
 
             threading.Thread(target=work, daemon=True).start()
         if self._subtitle_ready:
-            ready_key, ready_path = self._subtitle_ready.pop(0)
-            self._subtitle_key, self._subtitle_path = ready_key, ready_path
-            self._subtitle_busy = False
-            self._subtitle_scaled_key = None
+            # Discard renders superseded while Chromium was busy, then ask for a
+            # redraw so the newest style is actually rendered.
+            ready = next((item for item in self._subtitle_ready if item[0] == self._subtitle_wanted_key), None)
+            if ready is None:
+                self._subtitle_ready.clear()
+                self._subtitle_busy = False
+                self.after(10, self.redraw)
+            else:
+                self._subtitle_ready.remove(ready)
+                self._subtitle_key, self._subtitle_path = ready
+                self._subtitle_busy = False
+                self._subtitle_scaled_key = None
         if key != self._subtitle_key or not self._subtitle_path or not Path(self._subtitle_path).is_file():
             return
         width, height, x, y = subtitle_geometry(values, frame)
@@ -1373,7 +1430,19 @@ class RatioPreview(ttk.Frame):
         self._drag_dirty = True
         self.redraw()
 
+    def _release_anywhere(self, event) -> None:
+        if self._draw_start is None and self._drag is None:
+            return
+        try:
+            x = self.canvas.winfo_pointerx() - self.canvas.winfo_rootx()
+            y = self.canvas.winfo_pointery() - self.canvas.winfo_rooty()
+            self._release(SimpleNamespace(x=x, y=y))
+        except (tk.TclError, AttributeError):
+            pass
+
     def _release(self, event) -> None:
+        if self._draw_start is None and self._drag is None:
+            return
         if self._draw_start is not None:
             x, y = self._xy(event)
             ox, oy, pw, ph = self._bounds()
@@ -1667,7 +1736,25 @@ class TwoRatioTab(ttk.Frame):
         try:
             for panel in (self.panel_a, self.panel_b):
                 panel.commit_overlay_times()
+        except Exception as exc:
+            messagebox.showerror("Two-Ratio Setup Error",
+                                 f"Overlay timing error: {exc}", parent=self)
+            return
+        try:
             base = self.app._capture_settings()     # validates source, .env, voice and tools once
+        except ValueError as exc:
+            msg = str(exc)
+            if "Image" in msg and ("start time" in msg or "end time" in msg):
+                messagebox.showerror(
+                    "Two-Ratio Setup Error",
+                    f"{msg}\n\n"
+                    "This comes from the Recap tab's custom overlay timing. "
+                    "Switch to the Recap tab, fix the overlay Start/End times, then try again.",
+                    parent=self)
+            else:
+                messagebox.showerror("Two-Ratio Setup Error", msg, parent=self)
+            return
+        try:
             first, second, ratio_a, ratio_b = prepare_two_ratio_settings(
                 base, self.panel_a.profile(), self.panel_b.profile())
             self._store_profiles()

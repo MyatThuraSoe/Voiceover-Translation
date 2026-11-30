@@ -375,7 +375,7 @@ class App(_AppBase):
         self._crop_drag: tuple | None = None
 
         # Minimal production editor state. V0.3 sync/mirror/freeze behavior remains hidden/fixed.
-        self.title_text = tk.StringVar(value="")
+        self.title_text = tk.StringVar(value=str(self.cfg.get("title_text") or ""))
         self.title_size = tk.IntVar(value=int(self.cfg.get("title_font_size", 54)))
         self.title_box_enabled = tk.BooleanVar(value=bool(self.cfg.get("title_box_enabled", True)))
         self.title_box_opacity = tk.IntVar(value=max(0, min(100, int(self.cfg.get("title_box_opacity", 57)))))
@@ -383,7 +383,7 @@ class App(_AppBase):
         self.logo_enabled = tk.BooleanVar(value=bool(self.cfg.get("logo_enabled", False)))
         self.logo_width_frac = tk.DoubleVar(value=float(self.cfg.get("logo_width_fraction", 0.16)))
         self.logo_opacity = tk.DoubleVar(value=float(self.cfg.get("logo_opacity", 0.65)))
-        self.extra_text = tk.StringVar(value="")
+        self.extra_text = tk.StringVar(value=str(self.cfg.get("extra_text") or ""))
         self.extra_text_size = tk.IntVar(value=int(self.cfg.get("extra_text_font_size", 42)))
         self.extra_text_opacity = tk.DoubleVar(value=float(self.cfg.get("extra_text_opacity", 0.65)))
         self.preview_time = tk.DoubleVar(value=float(self.cfg.get("preview_seek_seconds", 1.0)))
@@ -804,7 +804,7 @@ class App(_AppBase):
         self.subtitle_controls.grid(row=23, column=0, sticky="ew", pady=(5, 10))
         if self._target_code() == "en":
             try:
-                self.subtitle_controls.set_font_choices(latin_fonts())
+                self.subtitle_controls.set_font_choices(latin_fonts(), notify=False)
             except Exception:
                 pass
 
@@ -936,6 +936,8 @@ class App(_AppBase):
         self.title_size.trace_add("write", lambda *_a: self._sync_int_slider(self.title_size, self._title_size_scale_var, "title_size_label"))
         self.title_box_enabled.trace_add("write", lambda *_a: self._title_box_changed())
         self.title_box_opacity.trace_add("write", lambda *_a: self._title_box_changed())
+        self.title_text.trace_add("write", lambda *_a: self._persist_ui_state(save=False))
+        self.extra_text.trace_add("write", lambda *_a: self._persist_ui_state(save=False))
         self.extra_text_size.trace_add("write", lambda *_a: self._sync_int_slider(self.extra_text_size, self._extra_size_scale_var, "extra_size_label"))
 
         main.add(left, weight=3)
@@ -1122,6 +1124,7 @@ class App(_AppBase):
             self.zoom_value_label.configure(text=f"{float(value):.2f}x")
         except Exception:
             pass
+        self._persist_ui_state(save=False)
 
     def _logo_opacity_changed(self) -> None:
         try:
@@ -1204,6 +1207,26 @@ class App(_AppBase):
         """Public config save hook for tool tabs (Two-Ratio autosave)."""
         save_config(self.cfg)
 
+    def _persist_ui_state(self, save: bool = True) -> None:
+        """Mirror editor controls into cfg so a restart without START keeps them."""
+        try:
+            self.cfg["output_ratio"] = self._ratio_label(self.output_ratio.get())
+            self.cfg["frame_fill"] = self._fill_code()
+            self.cfg["video_quality"] = self._quality_code()
+            self.cfg["zoom_factor"] = float(self.zoom_factor.get())
+            self.cfg["title_text"] = str(self.title_text.get() or "")
+            self.cfg["extra_text"] = str(self.extra_text.get() or "")
+            self.cfg["title_position"] = [float(v) for v in self.title_pos]
+            self.cfg["logo_position"] = [float(v) for v in self.logo_pos]
+            self.cfg["extra_text_position"] = [float(v) for v in self.extra_text_pos]
+            self.cfg["blur_boxes"] = [dict(b) for b in self.blur_boxes]
+            self.cfg["custom_overlays"] = [dict(o) for o in self.custom_overlays]
+        except Exception as exc:  # noqa: BLE001 — never break a UI callback over settings
+            self._log(f"⚠️ Could not remember editor layout: {exc}")
+            return
+        if save:
+            save_config(self.cfg)
+
     def _output_canvas(self) -> tuple[int, int]:
         """Size of the final frame for the chosen Ratio (Original follows the loaded video)."""
         return output_canvas(self.output_ratio.get(), *self.source_size)
@@ -1221,6 +1244,7 @@ class App(_AppBase):
             self.cfg["ratio_profiles"] = profiles
             save_config(self.cfg)
         self._apply_ratio_profile(wanted, quiet=True)
+        self._persist_ui_state(save=True)
         self._redraw_editor_items()
         self._refresh_preview()
 
@@ -1228,23 +1252,17 @@ class App(_AppBase):
         """Current visual settings, tagged with ``ratio``, without validating a job."""
         try:
             settings = self.preset_manager.capture_from_controller(self)
-        except Exception:
-            settings = {
-                "output_ratio": self.output_ratio.get(),
-                "frame_fill": self._fill_code(),
-                "video_quality": self._quality_code(),
-                "title_size": int(self.title_size.get()),
-                "title_box_enabled": bool(self.title_box_enabled.get()),
-                "title_box_opacity": int(self.title_box_opacity.get()),
-                "extra_text_size": int(self.extra_text_size.get()),
-                "subtitles": self.subtitle_controls.values(),
-            }
+        except Exception as exc:  # noqa: BLE001 — never replace a full profile with a stub
+            self._log(f"⚠️ Ratio profile capture failed, keeping the saved profile: {exc}")
+            return {}
         if ratio:
             settings["output_ratio"] = self._ratio_label(ratio)
         return profile_from_settings(settings)
 
     def _save_ratio_profile(self, ratio: str | None = None, settings: dict | None = None) -> None:
         profile = profile_from_settings(settings) if settings is not None else self._capture_ratio_profile(ratio)
+        if not profile:
+            return
         key = ratio_key(profile.get("output_ratio") or ratio or self.output_ratio.get())
         profiles = dict(self.cfg.get("ratio_profiles") or {})
         profiles[key] = profile
@@ -1262,11 +1280,13 @@ class App(_AppBase):
             self._active_ratio_key = key
             return False
 
+        warnings: list[str] = []
+
         def set_var(attr: str, value) -> None:
             try:
                 getattr(self, attr).set(value)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — report bad saved values instead of hiding them
+                warnings.append(f"{attr}: {exc}")
 
         if "output_ratio" in profile:
             set_var("output_ratio", str(profile["output_ratio"]))
@@ -1284,7 +1304,10 @@ class App(_AppBase):
         for attr, key_name in (("title_pos", "title_position"), ("logo_pos", "logo_position"),
                                ("extra_text_pos", "extra_text_position")):
             if key_name in profile and hasattr(self, attr):
-                setattr(self, attr, list(profile[key_name]))
+                try:
+                    setattr(self, attr, list(profile[key_name]))
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"{key_name}: {exc}")
         if "logo_width_frac" in profile:
             set_var("logo_width_frac", float(profile["logo_width_frac"]))
         if "logo_opacity" in profile:
@@ -1299,16 +1322,25 @@ class App(_AppBase):
         if "audio_ducking" in profile and hasattr(self, "_apply_ducking_values"):
             self._apply_ducking_values(dict(profile["audio_ducking"] or {}))
         if "custom_overlays" in profile and hasattr(self, "custom_overlays"):
-            self.custom_overlays = [normalize_overlay(o, i + 1) for i, o in
-                                    enumerate((profile["custom_overlays"] or [])[:MAX_CUSTOM_OVERLAYS])]
+            try:
+                self.custom_overlays = [normalize_overlay(o, i + 1) for i, o in
+                                        enumerate((profile["custom_overlays"] or [])[:MAX_CUSTOM_OVERLAYS])]
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"custom_overlays: {exc}")
+            self._overlay_photo_cache.clear()
             self._rebuild_overlay_rows()
         if "subtitles" in profile and hasattr(self, "subtitle_controls"):
             try:
-                self.subtitle_controls.load_values(dict(profile["subtitles"] or {}))
-            except Exception:
-                pass
+                # Loading a ratio style must not overwrite the global subtitle
+                # defaults stored in cfg["subtitles"].
+                self.subtitle_controls.load_values(dict(profile["subtitles"] or {}), notify=False)
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"subtitles: {exc}")
         self._sync_preset_ui()
+        self._persist_ui_state(save=False)
         self._active_ratio_key = key
+        for warning in warnings:
+            self._log(f"⚠️ Ratio {wanted} ignored invalid saved value — {warning}")
         if not quiet:
             self._log(f"🎚️ Ratio {wanted}: saved text sizes / positions restored")
         return True
@@ -1504,8 +1536,7 @@ class App(_AppBase):
         return next((code for code, label in QUALITY_LABELS.items() if label == self.quality.get()), "1080")
 
     def _quality_changed(self) -> None:
-        self.cfg["video_quality"] = self._quality_code()
-        save_config(self.cfg)
+        self._persist_ui_state(save=True)
         if self._quality_code() != "1080":
             self._log(f"🎞️ Quality {self._quality_code()}p: the video parts are made smaller and faster "
                       "(title / logo / subtitle keep their look); the translation and voice are kept.")
@@ -1698,7 +1729,10 @@ class App(_AppBase):
             return
         if self._drag_kind == "subtitle":
             self.cfg["subtitles"] = self.subtitle_controls.values()
-            save_config(self.cfg)
+        if self._drag_kind:
+            # Title / logo / extra text / blur / crop / image overlays used to
+            # vanish on restart unless START was pressed after the drag.
+            self._persist_ui_state(save=True)
         self._drag_kind=None; self._drag_index=None; self._drag_start=None; self._drag_original=None
         self._redraw_editor_items()
 
@@ -1902,7 +1936,7 @@ class App(_AppBase):
                 try:
                     ed = json.loads(editor_file.read_text(encoding="utf-8"))
                     self.blur_boxes = [dict(x) for x in (ed.get("blur_boxes") or []) if isinstance(x, dict)]
-                    self.title_text.set(str(ed.get("title_text") or ""))
+                    self.title_text.set(str(ed.get("title_text", self.cfg.get("title_text", "")) or ""))
                     self.title_pos = list(ed.get("title_position") or self.title_pos)
                     self.title_size.set(int(ed.get("title_font_size", self.title_size.get())))
                     # V19: legacy editor files had no logo_enabled flag. Do not let those
@@ -1916,7 +1950,7 @@ class App(_AppBase):
                     self.logo_pos = list(ed.get("logo_position") or self.logo_pos)
                     self.logo_width_frac.set(float(ed.get("logo_width_fraction", self.logo_width_frac.get())))
                     self.logo_opacity.set(float(ed.get("logo_opacity", self.logo_opacity.get())))
-                    self.extra_text.set(str(ed.get("extra_text") or ""))
+                    self.extra_text.set(str(ed.get("extra_text", self.cfg.get("extra_text", "")) or ""))
                     self.extra_text_pos = list(ed.get("extra_text_position") or self.extra_text_pos)
                     self.extra_text_size.set(int(ed.get("extra_text_font_size", self.extra_text_size.get())))
                     self.extra_text_opacity.set(float(ed.get("extra_text_opacity", self.extra_text_opacity.get())))
@@ -1979,10 +2013,12 @@ class App(_AppBase):
         self.cfg["logo_width_fraction"] = settings["overlays"].get("logo_width_fraction", 0.16)
         self.cfg["logo_opacity"] = settings["overlays"].get("logo_opacity", 0.65)
         self.cfg["logo_position"] = settings["overlays"].get("logo_position", [0.80, 0.06])
+        self.cfg["title_text"] = str(settings["overlays"].get("title_text") or "")
         self.cfg["title_position"] = settings["overlays"].get("title_position", [0.50, 0.12])
         self.cfg["title_font_size"] = settings["overlays"].get("title_font_size", 54)
         self.cfg["title_box_enabled"] = bool(settings["overlays"].get("title_box_enabled", True))
         self.cfg["title_box_opacity"] = max(0, min(100, int(settings["overlays"].get("title_box_opacity", 57))))
+        self.cfg["extra_text"] = str(settings["overlays"].get("extra_text") or "")
         self.cfg["extra_text_position"] = settings["overlays"].get("extra_text_position", [0.50, 0.84])
         self.cfg["extra_text_font_size"] = settings["overlays"].get("extra_text_font_size", 42)
         self.cfg["extra_text_opacity"] = settings["overlays"].get("extra_text_opacity", 0.65)
@@ -2774,6 +2810,12 @@ class App(_AppBase):
             return
         self._pending_preset = dict(settings)
         warnings = self.preset_manager.apply_to_controller(self)
+        self._overlay_photo_cache.clear()
+        # apply_to_controller sets the Tk variables directly, so the active
+        # ratio key and config must be brought in step with what is on screen.
+        self._active_ratio_key = ratio_key(self._ratio_label(self.output_ratio.get()))
+        self._save_ratio_profile(self.output_ratio.get())
+        self._persist_ui_state(save=True)
         self.preset_name.set(name)
         self._rebuild_overlay_rows()
         self._sync_preset_ui()
@@ -2866,13 +2908,18 @@ class App(_AppBase):
         fmt = next((f for name, f in VIRAL_FORMATS if name == label), None)
         if not fmt:
             return
+        # Save the style currently on screen under its OWN ratio before
+        # switching; otherwise the destination profile is overwritten with it.
+        self._save_ratio_profile(self.output_ratio.get())
         self.output_ratio.set(fmt["output_ratio"])
         self.frame_fill.set(self._fill_label(fmt["frame_fill"]))
         self.quality.set(self._quality_label(fmt["video_quality"]))
         self.zoom_factor.set(float(fmt["zoom_factor"]))
         self.mirror_video.set(bool(fmt["mirror_video"]))
         self._zoom_changed(self.zoom_factor.get())
-        self._save_ratio_profile(self.output_ratio.get())
+        self._active_ratio_key = ratio_key(self._ratio_label(self.output_ratio.get()))
+        self._apply_ratio_profile(self.output_ratio.get(), quiet=True)
+        self._persist_ui_state(save=True)
         self._refresh_preview()
         self.status.set(f"FORMAT: {label}")
         self._log(f"⚡ Viral format applied: {label}")
@@ -2892,6 +2939,7 @@ class App(_AppBase):
         if hasattr(self, "edge_pitch_value"):
             self._safe_label(self.edge_pitch_value, _format_edge_pitch(self.edge_pitch_hz.get()))
         self.cfg["edge_tts_pitch"] = _format_edge_pitch(self.edge_pitch_hz.get())
+        save_config(self.cfg)
 
     def _engine_changed(self) -> None:
         import importlib.util

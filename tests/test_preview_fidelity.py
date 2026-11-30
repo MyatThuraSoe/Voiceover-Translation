@@ -108,7 +108,7 @@ class SourceTests(unittest.TestCase):
 
         tab = (APP / "two_ratio_tab.py").read_text(encoding="utf-8")
         self.assertIn('if "subtitles" in values:', tab)
-        self.assertIn('self.subtitles.load_values(dict(values["subtitles"] or {}))', tab)
+        self.assertIn('self.subtitles.load_values(dict(values["subtitles"] or {})', tab)
 
 
 class RendererTests(unittest.TestCase):

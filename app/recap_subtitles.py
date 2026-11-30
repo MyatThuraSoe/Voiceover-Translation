@@ -13,6 +13,7 @@ class SubtitleControls(ttk.Frame):
         super().__init__(parent)
         self.columnconfigure(1, weight=1)
         self.saved = style(values)
+        self._last_valid = dict(self.saved)
         self.position = list(self.saved["position"])
         self.variables = {}
         self.on_change = on_change
@@ -73,7 +74,7 @@ class SubtitleControls(ttk.Frame):
             self.variables[key].set(value)
             self.on_change()
 
-    def set_font_choices(self, families) -> None:
+    def set_font_choices(self, families, *, notify: bool = True) -> None:
         """Switch the font list between Myanmar fonts and Latin fonts for the output language."""
         options = sorted({str(f) for f in families if str(f).strip()})
         if not options:
@@ -81,13 +82,15 @@ class SubtitleControls(ttk.Frame):
         self.font_combo.configure(values=options)
         if self.variables["font"].get() not in options:
             self.variables["font"].set(options[0])
+            if notify:
+                self.on_change()
 
-    def load_values(self, values) -> None:
+    def load_values(self, values, *, notify: bool = True) -> None:
         """Restore a saved subtitle style, including the draggable position."""
         try:
             current = self.values()
         except (ValueError, tk.TclError):
-            current = dict(self.saved)
+            current = dict(self._last_valid)
         saved = style(values, base=current)
         self.position = list(saved["position"])
         for key, var in self.variables.items():
@@ -99,11 +102,25 @@ class SubtitleControls(ttk.Frame):
                 var.set(str(saved[key]))
         self.outline.set("Auto" if saved["outline_width"] < 0 else str(saved["outline_width"]))
         self.width_percent.set(str(round(saved["width"] * 100)))
-        self.on_change()
+        self._last_valid = dict(saved)
+        if notify:
+            self.on_change()
 
     def values(self):
         values = {key: var.get() for key, var in self.variables.items()}
-        values["outline_width"] = -1 if self.outline.get() == "Auto" else int(self.outline.get())
-        values["width"] = float(self.width_percent.get()) / 100
+
+        def number(key: str, convert):
+            try:
+                return convert(values[key])
+            except (TypeError, ValueError, tk.TclError):
+                return self._last_valid[key]
+
+        for key in ("size", "shadow", "box_opacity"):
+            values[key] = number(key, int)
+        values["outline_width"] = (-1 if self.outline.get() == "Auto"
+                                   else number("outline_width", int))
+        values["width"] = number("width", lambda raw: float(raw) / 100)
         values["position"] = list(self.position)
-        return style(values)
+        result = style(values)
+        self._last_valid = dict(result)
+        return result

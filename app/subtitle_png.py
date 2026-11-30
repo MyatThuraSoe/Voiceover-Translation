@@ -199,7 +199,10 @@ font-weight:{700 if s['bold'] else 400};line-height:1.45;white-space:pre-wrap;
 color:{s['color']};-webkit-text-stroke:{stroke}px {s['outline_color']};paint-order:stroke fill;
 text-shadow:{shadow}}}</style><div id=card><div id=text></div></div>""")
             self.page.evaluate("() => document.fonts.ready")
-            self.signature = json.dumps({"style": s, "frame": list(self.frame), "renderer": 1}, sort_keys=True)
+            # Language changes the font file and the Intl.Segmenter locale, so
+            # it must be part of the PNG cache key.
+            self.signature = json.dumps({"style": s, "frame": list(self.frame), "renderer": 1,
+                                         "language": self.target_language}, sort_keys=True)
             return self
         except Exception:
             self.__exit__(None, None, None)
