@@ -34,6 +34,19 @@ def bundle_root() -> Path:
     return Path(getattr(sys, "_MEIPASS", app_root()))
 
 
+def program_root() -> Path:
+    """Read-only folder holding the bundled program binaries (ffmpeg, recap_runtime,
+    services, ...).
+
+    For a frozen build this is the PyInstaller extraction bundle: ``_MEIPASS`` for a
+    single-file (onefile) exe, otherwise the folder next to the exe where
+    ``build_exe.ps1`` copies the runtime folders. For a source build it is the
+    repository root. ``ffmpeg`` and friends live here, not in the writable
+    user-data folder.
+    """
+    return bundle_root()
+
+
 def data_root() -> Path:
     """Writable user-data folder.
 
@@ -88,9 +101,17 @@ def resource_path(*parts: str) -> Path:
 
     Packaged onedir builds keep large external data (ffmpeg, recap_runtime,
     services) next to the exe, which is also accepted here as a fallback.
+    In single-file (onefile) frozen builds, bundled data files are extracted to
+    ``_MEIPASS`` (``bundle_root()``); files shipped next to the exe are found
+    via ``sys.executable.parent``.
     """
+    import sys as _sys
+
     relative = Path(*parts)
-    for base in (bundle_root(), app_root()):
+    bases = [bundle_root(), app_root()]
+    if getattr(_sys, "frozen", False):
+        bases.append(Path(_sys.executable).resolve().parent)
+    for base in bases:
         candidate = base / relative
         if candidate.exists():
             return candidate

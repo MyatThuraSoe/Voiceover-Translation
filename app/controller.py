@@ -25,7 +25,15 @@ except Exception:                       # noqa: BLE001 — app must start withou
 
 _AppBase = TkinterDnD.Tk if _DND_AVAILABLE else tk.Tk
 
-from app_paths import APP_VERSION, app_root, data_root, ensure_user_files, is_frozen, resource_path
+from app_paths import (
+    APP_VERSION,
+    app_root,
+    data_root,
+    ensure_user_files,
+    is_frozen,
+    program_root,
+    resource_path,
+)
 from core import (FRAME_FILLS, OUTPUT_RATIOS, QUALITY_LABELS, normalize_segments, output_canvas, probe_video_size,
                   video_quality)
 from preview_tools import probe_duration as preview_probe_duration, extract_preview_frame, scale_logo_preview
@@ -48,6 +56,7 @@ from filter_chain import (ASPECT_LOCKS, MAX_CUSTOM_OVERLAYS, build_prefilter, fo
 from tts_engine import ENGINE_LABELS, PREVIEW_TEXT
 
 ROOT_DIR = app_root()
+PROGRAM_ROOT = program_root()
 DATA_DIR = ensure_user_files()
 CONFIG_PATH = DATA_DIR / "config.json"
 JOBS_DIR = DATA_DIR / "jobs"
@@ -162,9 +171,14 @@ ASPECT_OPTIONS = tuple(ASPECT_LOCKS.keys())
 
 
 def _tool_path(cfg: dict, name: str) -> str:
-    """ffmpeg / ffprobe: config.json path, the tool's own ffmpeg folder, PATH, then C:\\ffmpeg\\bin."""
-    for candidate in (str(cfg.get(f"{name}_path") or ""), str(ROOT_DIR / "ffmpeg" / f"{name}.exe"),
-                      str(ROOT_DIR / "ffmpeg" / "bin" / f"{name}.exe"), shutil.which(name) or "",
+    """ffmpeg / ffprobe: config.json path, the bundled program folder, PATH, then C:\\ffmpeg\\bin.
+
+    In a single-file (onefile) frozen build the bundled binaries live inside the
+    PyInstaller extraction bundle (``PROGRAM_ROOT`` == ``_MEIPASS``), not next to
+    the exe, so we consult that first.
+    """
+    for candidate in (str(cfg.get(f"{name}_path") or ""), str(PROGRAM_ROOT / "ffmpeg" / f"{name}.exe"),
+                      str(PROGRAM_ROOT / "ffmpeg" / "bin" / f"{name}.exe"), shutil.which(name) or "",
                       rf"C:\ffmpeg\bin\{name}.exe"):
         if candidate and Path(candidate).is_file():
             return candidate
@@ -2058,7 +2072,7 @@ class App(_AppBase):
                     "(သို့) https://www.gyan.dev/ffmpeg/builds/ ကနေ download လုပ်ပြီး ffmpeg.exe နဲ့ ffprobe.exe ကို "
                     "RUN.bat ဘေးက ffmpeg folder ထဲ ထည့်ပါ။"
                 )
-        runtime_root = ROOT_DIR / "recap_runtime"
+        runtime_root = PROGRAM_ROOT / "recap_runtime"
         for rel in ("services/whisper_service.py", "services/ai_service.py"):
             if not (runtime_root / rel).is_file():
                 raise ValueError(f"Bundled Recap runtime file missing: {rel}")

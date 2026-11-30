@@ -69,7 +69,7 @@ def _self_test() -> int:
             failures.append(f"import {name}: {exc}")
             print(f"FAIL import {name}: {exc}")
 
-    for relative in ("factory_presets.json", "recap_runtime/services/whisper_service.py",
+    for relative in ("recap_runtime/services/whisper_service.py",
                      "recap_runtime/services/ai_service.py", "services/text_overlay_service.py"):
         path = resource_path(*relative.split("/"))
         if path.is_file():
@@ -77,6 +77,14 @@ def _self_test() -> int:
         else:
             failures.append(f"missing {relative}")
             print(f"FAIL file {relative}")
+
+    # factory_presets.json is optional: preset_manager falls back to built-in
+    # FACTORY_PRESETS when the bundled file is not available (single-file mode).
+    factory_path = resource_path("factory_presets.json")
+    if factory_path.is_file():
+        print(f"OK file factory_presets.json")
+    else:
+        print(f"⚠️ factory_presets.json not bundled — using built-in factory presets")
 
     try:
         from controller import _tool_path, load_config

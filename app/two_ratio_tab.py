@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from app_paths import app_root, data_root
+from app_paths import data_root, program_root
 from core import (_render_extra_text_png, _render_title_png, OUTPUT_RATIOS, QUALITY_LABELS,
                   output_canvas, probe_video_size)
 from filter_chain import (ASPECT_LOCKS, MAX_CUSTOM_OVERLAYS, build_prefilter, format_time_seconds,
@@ -42,7 +42,7 @@ PREVIEW_BASE_WIDTH = 640
 PREVIEW_HEIGHTS = (280, 400, 540, 680)
 PREVIEW_SIZE_LABELS = ("Small", "Medium", "Large", "Extra large")
 
-ROOT_DIR = app_root()
+PROGRAM_ROOT = program_root()
 PREVIEW_DIR = data_root() / "logs" / "two_ratio_previews"
 PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -66,9 +66,14 @@ def _clamp(value: float, low: float, high: float) -> float:
 
 
 def _tool_path(cfg: dict, name: str) -> str:
-    """ffmpeg / ffprobe: config path, bundled folder, PATH, then C:\\ffmpeg\\bin."""
-    for candidate in (str(cfg.get(f"{name}_path") or ""), str(ROOT_DIR / "ffmpeg" / f"{name}.exe"),
-                      str(ROOT_DIR / "ffmpeg" / "bin" / f"{name}.exe"), shutil.which(name) or "",
+    """ffmpeg / ffprobe: config path, bundled program folder, PATH, then C:\\ffmpeg\\bin.
+
+    In a single-file (onefile) frozen build the bundled binaries live inside the
+    PyInstaller extraction bundle (``PROGRAM_ROOT`` == ``_MEIPASS``), not next to
+    the exe, so we consult that first.
+    """
+    for candidate in (str(cfg.get(f"{name}_path") or ""), str(PROGRAM_ROOT / "ffmpeg" / f"{name}.exe"),
+                      str(PROGRAM_ROOT / "ffmpeg" / "bin" / f"{name}.exe"), shutil.which(name) or "",
                       rf"C:\ffmpeg\bin\{name}.exe"):
         if candidate and Path(candidate).is_file():
             return candidate

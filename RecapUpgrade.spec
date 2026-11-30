@@ -1,19 +1,32 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller build for the RecapUpgrade desktop app (onedir, Windows x64).
+"""PyInstaller build for the RecapUpgrade desktop app.
 
-Build:
-    py -3.12 -m PyInstaller --noconfirm --clean RecapUpgrade.spec
+Build modes (choose one via the RECAP_ONEFILE environment variable):
 
-The spec bundles Python packages only.  Large, user-editable or frequently
-updated runtime files (ffmpeg, recap_runtime, services, factory presets,
-config.json) are copied next to RecapUpgrade.exe by build_exe.ps1 so they keep
-working across rebuilds and can be replaced without rebuilding the exe.
+  onedir (default):
+      py -3.12 -m PyInstaller --noconfirm --clean RecapUpgrade.spec
+      -> dist\RecapUpgrade\RecapUpgrade.exe  (+ runtime folders next to it)
+
+  onefile (single portable .exe, easiest to ship):
+      set RECAP_ONEFILE=1
+      py -3.12 -m PyInstaller --noconfirm --clean RecapUpgrade.spec
+      -> dist\RecapUpgrade.exe  (everything bundled inside)
+
+  powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
+      builds onedir by default; pass -OneFile to build the single .exe.
+
+The spec bundles Python packages only. Large runtime files (ffmpeg,
+recap_runtime, services, factory presets, .env.example) are bundled into the
+single exe when RECAP_ONEFILE=1; for onedir they are copied next to the exe by
+build_exe.ps1 so they can be replaced without rebuilding.
 """
+import os
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve()
+ONEFILE = os.environ.get("RECAP_ONEFILE", "0") == "1"
 
 datas = []
 binaries = []
@@ -51,6 +64,17 @@ datas += collect_data_files("google.genai")
 hiddenimports += collect_submodules("google.genai")
 hiddenimports += collect_submodules("pydantic")
 
+# Program data files bundled into the single-file exe.  For onedir these are
+# copied next to the exe by build_exe.ps1 instead (so they stay replaceable).
+if ONEFILE:
+    datas += [
+        (str(ROOT / "ffmpeg"), "ffmpeg"),
+        (str(ROOT / "recap_runtime"), "recap_runtime"),
+        (str(ROOT / "services"), "services"),
+        (str(ROOT / "factory_presets.json"), "factory_presets.json"),
+        (str(ROOT / ".env.example"), ".env.example"),
+    ]
+
 a = Analysis(
     [str(ROOT / "app" / "recap_upgrade.py")],
     pathex=[str(ROOT / "app"), str(ROOT)],
@@ -74,8 +98,9 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    [],
-    exclude_binaries=True,
+    a.binaries if ONEFILE else [],
+    a.datas if ONEFILE else [],
+    exclude_binaries=not ONEFILE,
     name="RecapUpgrade",
     debug=False,
     bootloader_ignore_signals=False,
@@ -85,11 +110,14 @@ exe = EXE(
     icon=str(ROOT / "assets" / "RecapUpgrade.ico"),
     version=str(ROOT / "assets" / "version_info.txt"),
 )
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name="RecapUpgrade",
-)
+
+# onedir: keep binaries/datas as separate files next to the exe.
+if not ONEFILE:
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=False,
+        name="RecapUpgrade",
+    )
