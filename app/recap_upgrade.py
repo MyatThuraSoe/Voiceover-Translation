@@ -84,7 +84,7 @@ def _self_test() -> int:
     if factory_path.is_file():
         print(f"OK file factory_presets.json")
     else:
-        print(f"⚠️ factory_presets.json not bundled — using built-in factory presets")
+        print(f"[WARNING] factory_presets.json not bundled — using built-in factory presets")
 
     try:
         from controller import _tool_path, load_config
@@ -166,6 +166,19 @@ def main(argv: list[str]) -> int:
     from app_paths import is_frozen
     if is_frozen():
         _hide_console()
+
+    # ---- License gate (frozen builds only) --------------------------------
+    if is_frozen():
+        import os as _os
+        if _os.environ.get("RECAP_LICENSE_BYPASS", "").strip() in ("1", "true", "yes"):
+            print("⚠️ License bypass active (RECAP_LICENSE_BYPASS) — unlicensed use allowed.")
+        else:
+            from license_core import is_licensed
+            from license_dialog import LicenseDialog
+            if not is_licensed():
+                dlg = LicenseDialog()
+                if not dlg.result:
+                    return 0
 
     from controller import App
     App().mainloop()

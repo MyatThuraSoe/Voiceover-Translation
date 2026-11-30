@@ -37,6 +37,9 @@ hiddenimports = [
     # Namespace package / dynamic imports.
     "services.text_overlay_service",
     "app_paths",
+    # License modules are conditionally imported at startup.
+    "license_core",
+    "license_dialog",
 ]
 
 # Packages with native DLLs, data files, or dynamic imports that PyInstaller's
