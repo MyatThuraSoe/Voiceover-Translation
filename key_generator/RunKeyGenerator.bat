@@ -1,13 +1,46 @@
 @echo off
 cd /d "%~dp0"
-echo Compiling KeyGenerator...
-javac KeyGenerator.java
+
+echo ==========================================
+echo   RecapUpgrade License Key Generator
+echo ==========================================
+echo.
+
+REM Check if Java is installed
+where java >nul 2>&1
 if errorlevel 1 (
+    echo ERROR: Java is not installed or not in PATH.
     echo.
-    echo ERROR: Compilation failed. Make sure JDK is installed and 'javac' is in PATH.
+    echo Please install JDK from: https://www.oracle.com/java/technologies/downloads/
+    echo Or download OpenJDK from: https://adoptium.net/
+    echo.
     pause
     exit /b 1
 )
+
+echo Java found. Compiling KeyGenerator...
+javac KeyGenerator.java 2>&1
+if errorlevel 1 (
+    echo.
+    echo ERROR: Compilation failed. Check the errors above.
+    echo.
+    pause
+    exit /b 1
+)
+
 echo.
-echo Launching KeyGenerator...
+echo Compilation successful. Launching KeyGenerator...
+echo.
+
 java -cp . KeyGenerator
+if errorlevel 1 (
+    echo.
+    echo ERROR: Failed to run KeyGenerator.
+    echo.
+    pause
+    exit /b 1
+)
+
+echo.
+echo KeyGenerator closed.
+pause

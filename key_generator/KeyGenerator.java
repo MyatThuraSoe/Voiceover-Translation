@@ -11,7 +11,6 @@
  * Run:
  *   java -cp key_generator KeyGenerator
  */
-package key_generator;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
