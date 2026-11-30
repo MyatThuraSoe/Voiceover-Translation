@@ -236,3 +236,6 @@ ffmpeg/
 # Python (additional)
 *.pyc
 .venv*/
+
+# Java
+*.class
