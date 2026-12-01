@@ -156,12 +156,9 @@ class MMSMyanmarEngine(TTSEngineBase, _WavWriterMixin):
         self.log = log
 
     def is_available(self) -> bool:
-        try:
-            import transformers  # noqa: F401
-            import torch  # noqa: F401
-            return True
-        except ImportError:
-            return False
+        import importlib.util
+        return all(importlib.util.find_spec(m) is not None
+                   for m in ("transformers", "torch", "scipy"))
 
     def _ensure_model(self) -> None:
         if self.model is not None:
