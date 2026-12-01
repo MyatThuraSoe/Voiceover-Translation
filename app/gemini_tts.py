@@ -44,7 +44,8 @@ def narrator_prompt(text: str, voice: str, direction: str = "") -> str:
     """The same narrator for every line of a video (one request per line)."""
     name = voice.removeprefix("gemini:")
     gender = dict(VOICES).get(name, "male")
-    text = re.sub(r"\s*\([A-Za-z0-9 ,.'\-]+\)", "", text)          # English glosses are for reading only
+    if re.search(r"[\u1000-\u109F\uA9E0-\uA9FF\uAA60-\uAA7F]", text):
+        text = re.sub(r"\s*\([A-Za-z0-9 ,.'\-]+\)", "", text)          # English glosses are for reading only
     text = re.sub(r"\s+", " ", text).strip()
     return f"""AUDIO PROFILE — ONE CONTINUOUS NARRATOR:
 Use the selected prebuilt voice {name}: ONE adult {gender} Burmese narrator.
