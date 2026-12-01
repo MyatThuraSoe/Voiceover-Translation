@@ -862,6 +862,7 @@ class RatioPreview(ttk.Frame):
         self._refresh_job: str | None = None
         self._resize_job: str | None = None
         self.draw_blur = False
+        self._blur_arm_pending = False
         self._draw_start: tuple[float, float] | None = None
         self._temp_rect = None
         self._drag: tuple[str, int | None, float, float, object] | None = None
@@ -882,6 +883,7 @@ class RatioPreview(ttk.Frame):
         # A blur drag that ends over the tool column must still finish; otherwise
         # the editor stays stuck in draw mode and the box is never saved.
         self.winfo_toplevel().bind_all("<ButtonRelease-1>", self._release_anywhere, add="+")
+        self.winfo_toplevel().bind("<Escape>", lambda _e: self.cancel_blur_box(), add="+")
         self.canvas.bind("<Double-Button-1>", self._double_click)
         self.canvas.bind("<Configure>", self._resized)
         self.canvas.bind("<MouseWheel>", self._wheel_seek)
@@ -1300,9 +1302,45 @@ class RatioPreview(ttk.Frame):
         scroller = getattr(self.panel, "scroll_canvas", None)
         if scroller is not None:
             scroller.yview_moveto(0.0)
-        self.draw_blur = True
+        # The toolbar button fires on ButtonRelease. Arm on idle so that same
+        # release is not mistaken for the end of a blur rectangle by bind_all.
+        self._blur_arm_pending = True
+        self._draw_start = None
+        self._drag = None
+        if self._temp_rect is not None:
+            self.canvas.delete(self._temp_rect)
+            self._temp_rect = None
         self.canvas.configure(cursor="crosshair")
         self.hint.configure(text=f"Preview {self.letter}: drag a rectangle over the watermark, then release")
+        self.after_idle(self._arm_blur_box)
+
+    def _arm_blur_box(self) -> None:
+        if not self._blur_arm_pending:
+            return
+        self._blur_arm_pending = False
+        try:
+            if self.canvas.winfo_exists():
+                self.draw_blur = True
+        except tk.TclError:
+            return
+
+    def cancel_blur_box(self) -> None:
+        """Leave blur-draw mode so normal preview drags work again."""
+        self._blur_arm_pending = False
+        self.draw_blur = False
+        self._draw_start = None
+        self._drag = None
+        try:
+            if self._temp_rect is not None:
+                self.canvas.delete(self._temp_rect)
+        except tk.TclError:
+            pass
+        self._temp_rect = None
+        try:
+            self.canvas.configure(cursor="crosshair")
+            self.hint.configure(text="Ready · drag title, logo, subtitle, crop, blur or image overlay")
+        except tk.TclError:
+            pass
 
     def _press(self, event) -> None:
         x, y = self._xy(event)
@@ -1311,6 +1349,8 @@ class RatioPreview(ttk.Frame):
             self._temp_rect = self.canvas.create_rectangle(x, y, x, y, outline="#48d7ff", width=2,
                                                             dash=(6, 4), tags=("editor", "temp_blur"))
             return
+        # A cancelled blur drag must not leave the previous drag target active.
+        self._drag = None
         ox, oy, pw, ph = self._bounds()
         fraction = ((x - ox) / max(1, pw), (y - oy) / max(1, ph))
         for item in reversed(self.canvas.find_overlapping(x - 3, y - 3, x + 3, y + 3)):
@@ -1436,6 +1476,13 @@ class RatioPreview(ttk.Frame):
         self.redraw()
 
     def _release_anywhere(self, event) -> None:
+        # An armed blur mode that never started a rectangle is stale: cancel it
+        # instead of leaving the preview trapped in blur-draw mode forever.
+        if self._blur_arm_pending:
+            return
+        if self.draw_blur and self._draw_start is None:
+            self.cancel_blur_box()
+            return
         if self._draw_start is None and self._drag is None:
             return
         try:

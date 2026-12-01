@@ -33,6 +33,15 @@ class SourceTests(unittest.TestCase):
         self.assertIn('(idx := _tag_index(tag, "crop_handle_")) is not None and idx < 8', tab)
         self.assertIn("scroller.yview_moveto(0.0)", tab)
 
+    def test_blur_mode_cannot_stay_armed_and_block_preview_drags(self) -> None:
+        tab = (APP / "two_ratio_tab.py").read_text(encoding="utf-8")
+        self.assertIn("self._blur_arm_pending = False", tab)
+        self.assertIn("self.after_idle(self._arm_blur_box)", tab)
+        self.assertIn("def cancel_blur_box(self) -> None:", tab)
+        self.assertIn("if self.draw_blur and self._draw_start is None:", tab)
+        self.assertIn("self.cancel_blur_box()\n            return", tab)
+        self.assertIn('self.winfo_toplevel().bind("<Escape>", lambda _e: self.cancel_blur_box(), add="+")', tab)
+
     def test_wheel_helper_leaves_preview_canvases_alone(self) -> None:
         controller = (APP / "controller.py").read_text(encoding="utf-8")
         self.assertIn("if isinstance(widget, (tk.Canvas, ttk.Scale, ttk.Combobox, ttk.Spinbox)):",
