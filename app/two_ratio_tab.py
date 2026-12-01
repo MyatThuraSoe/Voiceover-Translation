@@ -200,7 +200,7 @@ class StylePanel(ttk.Frame):
         ttk.Label(video, text="Quality").grid(row=2, column=0, sticky="w", pady=3)
         ttk.Combobox(video, textvariable=self.quality, values=tuple(QUALITY_LABELS.values()),
                      state="readonly").grid(row=2, column=1, sticky="ew", pady=3)
-        self._slider(video, 3, "Zoom", 1.00, 1.25, self.zoom, "{:.2f}x")
+        self._slider(video, 3, "Zoom", 1.00, 3.00, self.zoom, "{:.2f}x")
         ttk.Checkbutton(video, text="Flip video (mirror)", variable=self.mirror,
                         command=self._changed).grid(row=4, column=0, columnspan=2, sticky="w", pady=3)
 
