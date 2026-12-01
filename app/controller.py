@@ -716,7 +716,7 @@ class App(_AppBase):
             return scale
 
         section(0, "Video")
-        self.zoom_slider = slider_row(1, "Zoom", 1.00, 1.25, self.zoom_factor, self._zoom_changed,
+        self.zoom_slider = slider_row(1, "Zoom", 1.00, 3.00, self.zoom_factor, self._zoom_changed,
                                       "zoom_value_label", f"{float(self.zoom_factor.get()):.2f}x")
         self.zoom_slider.bind("<ButtonRelease-1>", lambda _e: self._refresh_preview())
         ttk.Checkbutton(self.zoom_slider.master, text="Flip (mirror left ↔ right)", variable=self.mirror_video,
@@ -2081,8 +2081,8 @@ class App(_AppBase):
             if not (runtime_root / rel).is_file():
                 raise ValueError(f"Bundled Recap runtime file missing: {rel}")
         zoom = float(self.zoom_factor.get())
-        if not (1.0 <= zoom <= 1.25):
-            raise ValueError("Zoom must be between 1.00 and 1.25")
+        if not (1.0 <= zoom <= 3.00):
+            raise ValueError("Zoom must be between 1.00 and 3.00")
         self._commit_overlay_times()
         logo_enabled = bool(self.logo_enabled.get())
         logo_path = self.logo_path.get().strip() if logo_enabled else ""
