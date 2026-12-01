@@ -148,7 +148,7 @@ ERROR_SUGGESTIONS = {
     "Gemini API key": "Check your .env file. Get a free key at aistudio.google.com/apikey",
     "ffmpeg not found": "Run INSTALL_REQUIREMENTS.bat to download FFmpeg automatically.",
     "ffprobe": "Run INSTALL_REQUIREMENTS.bat — ffprobe.exe belongs next to ffmpeg.exe.",
-    "CUDA out of memory": "Close other GPU applications, or set WHISPER_DEVICE=cpu in config.json.",
+    "CUDA out of memory": "This PC has no NVIDIA GPU. Put WHISPER_DEVICE=cpu and WHISPER_COMPUTE_TYPE=int8 in your .env file (in the user-data folder next to config.json), then press START again.",
     "No such file or directory": "A referenced file is missing. Check the logo / overlay / source paths in the settings.",
     "Production overlay render failed": "Check the logo and custom overlay images (valid PNG/JPG). Try disabling them to isolate the problem.",
     "All TTS engines failed": "No TTS engine could produce audio. Check the network, or switch the Engine back to Edge TTS.",
@@ -452,11 +452,11 @@ class App(_AppBase):
         style.map("TEntry", fieldbackground=[("disabled", PANEL)], foreground=[("disabled", MUTED)])
         style.configure("TCombobox", fieldbackground=FIELD, foreground=FG, background=PANEL, arrowcolor=FG, bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER)
         style.map("TCombobox", fieldbackground=[("readonly", FIELD)], foreground=[("readonly", FG)], selectbackground=[("readonly", FIELD)], selectforeground=[("readonly", FG)])
-        style.configure("TButton", background="#252b36", foreground=FG, bordercolor=BORDER, padding=(10, 6))
-        style.map("TButton", background=[("active", "#333b49"), ("disabled", PANEL)], foreground=[("disabled", "#657080")])
-        style.configure("Compact.TButton", background="#252b36", foreground=FG, bordercolor=BORDER, padding=(6, 2))
-        style.map("Compact.TButton", background=[("active", "#333b49"), ("disabled", PANEL)], foreground=[("disabled", "#657080")])
-        style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff", bordercolor=ACCENT, padding=(12, 7), font=("Segoe UI Semibold", 10))
+        style.configure("TButton", background=PANEL, foreground=FG, bordercolor=BORDER, padding=(8, 5), font=("Segoe UI", 9))
+        style.map("TButton", background=[("active", ACCENT_HOVER), ("disabled", PANEL)], foreground=[("disabled", MUTED)])
+        style.configure("Compact.TButton", background=PANEL, foreground=FG, bordercolor=BORDER, padding=(4, 2), font=("Segoe UI", 8))
+        style.map("Compact.TButton", background=[("active", "#333b49"), ("disabled", PANEL)], foreground=[("disabled", MUTED)])
+        style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff", bordercolor=ACCENT, padding=(10, 6), font=("Segoe UI Semibold", 10))
         style.map("Accent.TButton", background=[("active", ACCENT_HOVER), ("disabled", "#33445f")], foreground=[("disabled", "#8892a0")])
         style.configure("Danger.TButton", background="#4a252a", foreground="#ffd9dc", bordercolor="#6a3038", padding=(10, 6))
         style.map("Danger.TButton", background=[("active", "#653039")])
@@ -495,16 +495,20 @@ class App(_AppBase):
             self.tools_tabs.select(self.two_ratio_tab)
         elif last_tab == "splitter":
             self.tools_tabs.select(self.splitter_tab)
-        outer = ttk.Frame(recap_tab, padding=(12, 8, 12, 8))
+        outer = ttk.Frame(recap_tab, padding=(16, 12, 16, 12))
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(2, weight=1)
 
         header = tk.Frame(outer, bg=BG)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        tk.Label(header, text="Recap Production", bg=BG, fg=FG, font=("Segoe UI Semibold", 15)).pack(side="left")
-        tk.Label(header, text="Any language → Myanmar / English  |  Narrator only  |  Whisper + Gemini  |  Edge TTS  |  Smart Sync",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(14, 0), pady=(5, 0))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        title_frame = tk.Frame(header, bg=BG)
+        title_frame.pack(side="left")
+        tk.Label(title_frame, text="RecapUpgrade", bg=BG, fg=FG, font=("Segoe UI Semibold", 16)).pack(side="left")
+        tk.Label(title_frame, text="  v2.6.5", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(6, 0))
+        subtitle_frame = tk.Frame(header, bg=BG)
+        subtitle_frame.pack(side="left", padx=(24, 0))
+        tk.Label(subtitle_frame, text="Narrator Rewrite  ·  Timed Overlays  ·  Smart Sync  ·  English & Myanmar", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w")
 
         source_bar = ttk.Frame(outer)
         source_bar.grid(row=1, column=0, sticky="ew", pady=(0, 6))
