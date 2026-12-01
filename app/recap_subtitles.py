@@ -107,7 +107,8 @@ class SubtitleControls(ttk.Frame):
             self.on_change()
 
     def values(self):
-        values = {key: var.get() for key, var in self.variables.items()}
+        values = {key: var.get() for key, var in self.variables.items()
+                  if key != "width"}  # width comes from width_percent, not this var
 
         def number(key: str, convert):
             try:
@@ -119,7 +120,11 @@ class SubtitleControls(ttk.Frame):
             values[key] = number(key, int)
         values["outline_width"] = (-1 if self.outline.get() == "Auto"
                                    else number("outline_width", int))
-        values["width"] = number("width", lambda raw: float(raw) / 100)
+        # width_percent stores percentage (0-100), convert to fraction (0.0-1.0)
+        try:
+            values["width"] = float(self.width_percent.get()) / 100
+        except (TypeError, ValueError, tk.TclError):
+            values["width"] = self._last_valid["width"]
         values["position"] = list(self.position)
         result = style(values)
         self._last_valid = dict(result)
