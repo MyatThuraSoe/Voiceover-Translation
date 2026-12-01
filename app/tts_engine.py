@@ -247,7 +247,10 @@ class PiperTTSEngine(TTSEngineBase, _WavWriterMixin):
         model_path = self.model_ref or voice
         if not model_path:
             raise RuntimeError("Piper: no voice model (set PIPER_MODEL or choose a .onnx voice)")
-        piper_voice = PiperVoice.load(model_path)
+        if getattr(self, "_voice_cache_key", None) != model_path:
+            self._voice_cache = PiperVoice.load(model_path)
+            self._voice_cache_key = model_path
+        piper_voice = self._voice_cache
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         import numpy as np
