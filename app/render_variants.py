@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -311,7 +312,12 @@ def record_variant(job_dir: Path, settings: dict[str, Any], final_path: Path,
     final = Path(final_path)
     variant = final.parent / variant_filename(stem, ratio, label)
     if final.is_file() and final.resolve() != variant.resolve():
-        shutil.copy2(final, variant)
+        try:
+            if variant.exists():
+                variant.unlink()
+            os.link(final, variant)          # same volume: no second full-size copy
+        except OSError:
+            shutil.copy2(final, variant)     # cross-volume / no hardlink support
 
     saved_voice: dict[str, Any] = {}
     for item in VOICE_CONFIG_KEYS:
