@@ -23,7 +23,7 @@ from app_paths import data_root
 # ---------------------------------------------------------------------------
 # Developer secret (shared with the key generator).  ROTATE BEFORE SHIPPING.
 # ---------------------------------------------------------------------------
-DEVELOPER_SECRET = "recap-upgrade-v1-license-secret-change-me"
+DEVELOPER_SECRET = os.environ.get("RECAP_LICENSE_SECRET", "")
 
 LICENSE_FILE_NAME = "license.json"
 
