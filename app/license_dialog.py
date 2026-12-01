@@ -1,4 +1,5 @@
-"""First-run license activation dialog for RecapUpgrade.
+"""
+First-run license activation dialog for RecapUpgrade.
 
 Shown once on a frozen build when no valid license exists.  It displays the
 machine ID (to copy and send to the developer) and a field to paste the
@@ -36,59 +37,95 @@ class LicenseDialog(tk.Tk):
 
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
-        frame = ttk.Frame(self, padding=16)
-        frame.pack(fill="both", expand=True)
+        # Outer container with padding
+        outer = tk.Frame(self, bg="#ffffff")
+        outer.pack(fill="both", expand=True, padx=24, pady=20)
+
+        # Header area
+        header = tk.Frame(outer, bg="#ffffff")
+        header.pack(fill="x", pady=(0, 20))
+
+        icon_label = tk.Label(header, text="🔒", font=("Segoe UI Emoji", 32), bg="#ffffff")
+        icon_label.pack(side="left", padx=(0, 16))
+
+        title_frame = tk.Frame(header, bg="#ffffff")
+        title_frame.pack(side="left", fill="x", expand=True)
 
         ttk.Label(
-            frame,
-            text="RecapUpgrade — License Activation",
-            font=("Segoe UI Semibold", 12),
-        ).pack(anchor="w", pady=(0, 4))
+            title_frame,
+            text="RecapUpgrade License Activation",
+            font=("Segoe UI Semibold", 16),
+            foreground="#1f2937",
+        ).pack(anchor="w")
         ttk.Label(
-            frame,
-            text="This copy is not activated. Copy your Machine ID and send it "
-                 "to the developer to receive a license key.",
-            wraplength=420,
-            justify="left",
-        ).pack(anchor="w", pady=(0, 12))
+            title_frame,
+            text="Activate your copy to unlock video narration & subtitles",
+            font=("Segoe UI", 10),
+            foreground="#6b7280",
+        ).pack(anchor="w", pady=(2, 0))
 
-        # Machine ID
-        ttk.Label(frame, text="Machine ID:").pack(anchor="w")
-        mid_row = ttk.Frame(frame)
-        mid_row.pack(fill="x", pady=(0, 10))
+        # Divider
+        ttk.Separator(outer, orient="horizontal").pack(fill="x", pady=(0, 16))
+
+        # Machine ID section
+        mid_frame = tk.Frame(outer, bg="#ffffff")
+        mid_frame.pack(fill="x", pady=(0, 12))
+
+        tk.Label(mid_frame, text="Machine ID", font=("Segoe UI", 10, "bold"),
+                 foreground="#374151").pack(anchor="w")
+        mid_inner = tk.Frame(mid_frame, bg="#ffffff")
+        mid_inner.pack(fill="x", pady=(4, 0))
         self.mid_var = tk.StringVar(value=self._mid)
-        mid_entry = ttk.Entry(mid_row, textvariable=self.mid_var, state="readonly", width=34)
-        mid_entry.pack(side="left", fill="x", expand=True)
-        ttk.Button(mid_row, text="Copy", width=6, command=self._copy_mid).pack(side="left", padx=(6, 0))
+        mid_entry = tk.Entry(mid_inner, textvariable=self.mid_var, state="readonly",
+                            font=("Consolas", 12), relief="solid", bd=1,
+                            bg="#f9fafb", fg="#111827")
+        mid_entry.pack(side="left", fill="x", expand=True, ipady=8)
+        copy_btn = tk.Button(mid_inner, text="Copy", font=("Segoe UI", 9),
+                            bg="#374151", fg="#ffffff", relief="flat",
+                            padx=12, pady=8, cursor="hand2",
+                            command=self._copy_mid)
+        copy_btn.pack(side="right", padx=(8, 0))
 
-        # License key
-        ttk.Label(frame, text="License Key:").pack(anchor="w")
-        key_row = ttk.Frame(frame)
-        key_row.pack(fill="x", pady=(0, 14))
+        # License key section
+        key_frame = tk.Frame(outer, bg="#ffffff")
+        key_frame.pack(fill="x", pady=(0, 16))
+
+        tk.Label(key_frame, text="License Key", font=("Segoe UI", 10, "bold"),
+                 foreground="#374151").pack(anchor="w")
+        key_inner = tk.Frame(key_frame, bg="#ffffff")
+        key_inner.pack(fill="x", pady=(4, 0))
         self.key_var = tk.StringVar()
-        key_entry = ttk.Entry(key_row, textvariable=self.key_var, width=34)
-        key_entry.pack(side="left", fill="x", expand=True)
+        key_entry = tk.Entry(key_inner, textvariable=self.key_var,
+                            font=("Consolas", 12), relief="solid", bd=1,
+                            bg="#ffffff", fg="#111827")
+        key_entry.pack(side="left", fill="x", expand=True, ipady=8)
         key_entry.focus_set()
         key_entry.bind("<Return>", lambda _e: self._activate())
 
-        ttk.Button(key_row, text="Activate", width=10, command=self._activate).pack(side="left", padx=(6, 0))
+        activate_btn = tk.Button(key_inner, text="Activate", font=("Segoe UI", 10, "bold"),
+                                bg="#2563eb", fg="#ffffff", relief="flat",
+                                padx=16, pady=8, cursor="hand2",
+                                command=self._activate)
+        activate_btn.pack(side="right", padx=(8, 0))
 
-        # Hint
-        ttk.Label(
-            frame,
-            text="Format: RU-XXXX-XXXX-XXXX-XXXX  (dashes optional)",
-            font=("Segoe UI", 8),
-            foreground="#666666",
-        ).pack(anchor="w", pady=(0, 6))
+        # Hint label
+        tk.Label(mid_frame, text="Format: RU-XXXX-XXXX-XXXX-XXXX  (dashes optional)",
+                font=("Segoe UI", 9), foreground="#9ca3af").pack(anchor="w", pady=(4, 0))
 
-        btns = ttk.Frame(frame)
-        btns.pack(anchor="e", pady=(4, 0))
-        ttk.Button(btns, text="Exit", width=8, command=self._on_close).pack(side="right")
+        # Button area
+        btn_frame = tk.Frame(outer, bg="#ffffff")
+        btn_frame.pack(fill="x", pady=(16, 0))
+        exit_btn = tk.Button(btn_frame, text="Exit", font=("Segoe UI", 10),
+                            bg="#f3f4f6", fg="#374151", relief="flat",
+                            padx=16, pady=8, cursor="hand2",
+                            command=self._on_close)
+        exit_btn.pack(side="right")
 
     # ------------------------------------------------------------------ actions
     def _copy_mid(self) -> None:
         self.clipboard_clear()
         self.clipboard_append(self._mid)
+        # Visual feedback
         self.bell()
 
     def _activate(self) -> None:
@@ -103,8 +140,9 @@ class LicenseDialog(tk.Tk):
         else:
             messagebox.showerror(
                 "License",
-                "Invalid license key for this machine. Make sure you copied the "
-                "Machine ID exactly and requested a key for it.",
+                "Invalid license key for this machine.\n"
+                "Make sure you copied the Machine ID exactly "
+                "and requested a key for it.",
                 parent=self,
             )
 

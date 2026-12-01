@@ -10,152 +10,175 @@
  *   javac key_generator/KeyGenerator.java
  * Run:
  *   java -cp key_generator KeyGenerator
+ *   or double-click key_generator/RunKeyGenerator.bat
  */
 
-import java.awt.BorderLayout;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
-import javax.swing.border.EmptyBorder;
+import javax.swing.*;
+import javax.swing.border.*;
 
 public class KeyGenerator extends JFrame {
 
     // Must match app/license_core.py DEVELOPER_SECRET exactly
-    private static final String DEVELOPER_SECRET = System.getenv("RECAP_LICENSE_SECRET");
     private static final String RECORDS_FILE = "key_generator/records.json";
 
     private JTextField machineIdField;
     private JTextField licenseKeyField;
     private JTextArea recordsArea;
+    private JLabel statusLabel;
 
     public KeyGenerator() {
         super("RecapUpgrade License Key Generator");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(700, 500);
+        setSize(850, 600);
+        setMinimumSize(new Dimension(700, 500));
         setLocationRelativeTo(null);
         initUI();
     }
 
     private void initUI() {
         JPanel root = new JPanel(new BorderLayout(10, 10));
-        root.setBorder(new EmptyBorder(12, 12, 12, 12));
+        root.setBorder(new EmptyBorder(15, 15, 15, 15));
 
-        // Header
+        // Header panel
+        JPanel headerPanel = new JPanel(new BorderLayout());
+        headerPanel.setBorder(new EmptyBorder(0, 0, 15, 0));
         JLabel title = new JLabel("RecapUpgrade License Key Generator");
-        title.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        root.add(title, BorderLayout.NORTH);
+        title.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        title.setForeground(new Color(33, 37, 41));
+        JLabel subtitle = new JLabel("Generate license keys for customers");
+        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        subtitle.setForeground(new Color(108, 117, 125));
+        JPanel titleBox = new JPanel(new BorderLayout());
+        titleBox.add(title, BorderLayout.NORTH);
+        titleBox.add(subtitle, BorderLayout.SOUTH);
+        headerPanel.add(titleBox, BorderLayout.WEST);
+        root.add(headerPanel, BorderLayout.NORTH);
 
-        // Input panel
-        JPanel input = new JPanel(new GridBagLayout());
-        input.setBorder(BorderFactory.createTitledBorder("Generate Key"));
+        // Main content panel
+        JPanel content = new JPanel(new BorderLayout(15, 15));
+
+        // Input panel (left side)
+        JPanel inputPanel = new JPanel(new GridBagLayout());
+        inputPanel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createTitledBorder("Generate License Key"),
+            new EmptyBorder(10, 10, 10, 10)));
 
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.insets = new Insets(8, 8, 8, 8);
         gbc.anchor = GridBagConstraints.WEST;
-
-        // Machine ID
-        gbc.gridx = 0; gbc.gridy = 0;
-        input.add(new JLabel("Machine ID:"), gbc);
-        machineIdField = new JTextField(30);
-        gbc.gridx = 1; gbc.gridy = 0; gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.weightx = 1.0;
-        input.add(machineIdField, gbc);
+
+        // Machine ID label and field
+        JLabel midLabel = new JLabel("Machine ID:");
+        midLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        gbc.gridx = 0; gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.WEST;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        inputPanel.add(midLabel, gbc);
+
+        machineIdField = new JTextField(35);
+        machineIdField.setFont(new Font("Consolas", Font.PLAIN, 14));
+        gbc.gridx = 0; gbc.gridy = 1; gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        inputPanel.add(machineIdField, gbc);
 
         // Generate button
-        JButton generateBtn = new JButton("Generate");
-        gbc.gridx = 2; gbc.gridy = 0; gbc.fill = GridBagConstraints.NONE;
-        gbc.weightx = 0.0;
-        input.add(generateBtn, gbc);
-
-        // License Key
-        gbc.gridx = 0; gbc.gridy = 1; gbc.fill = GridBagConstraints.NONE;
-        gbc.weightx = 0.0;
-        input.add(new JLabel("License Key:"), gbc);
-        licenseKeyField = new JTextField(30);
-        licenseKeyField.setEditable(false);
-        gbc.gridx = 1; gbc.gridy = 1; gbc.fill = GridBagConstraints.HORIZONTAL;
+        JButton generateBtn = new JButton("Generate License Key");
+        generateBtn.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        generateBtn.setBackground(new Color(0, 123, 255));
+        generateBtn.setForeground(Color.WHITE);
+        generateBtn.setFocusPainted(false);
+        generateBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.weightx = 1.0;
-        input.add(licenseKeyField, gbc);
-        JButton copyBtn = new JButton("Copy");
-        gbc.gridx = 2; gbc.gridy = 1; gbc.fill = GridBagConstraints.NONE;
-        gbc.weightx = 0.0;
-        input.add(copyBtn, gbc);
+        inputPanel.add(generateBtn, gbc);
 
-        root.add(input, BorderLayout.CENTER);
+        // License key label and field
+        JLabel keyLabel = new JLabel("License Key:");
+        keyLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        gbc.gridx = 0; gbc.gridy = 3; gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        inputPanel.add(keyLabel, gbc);
 
-        // Records panel
-        JPanel recordsPanel = new JPanel(new BorderLayout(6, 6));
-        recordsPanel.setBorder(BorderFactory.createTitledBorder("Saved Records"));
-        recordsArea = new JTextArea(10, 40);
+        licenseKeyField = new JTextField(35);
+        licenseKeyField.setFont(new Font("Consolas", Font.BOLD, 14));
+        licenseKeyField.setEditable(false);
+        licenseKeyField.setBackground(new Color(248, 249, 250));
+        gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        inputPanel.add(licenseKeyField, gbc);
+
+        // Copy button
+        JButton copyBtn = new JButton("Copy to Clipboard");
+        copyBtn.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        copyBtn.setBackground(new Color(233, 236, 239));
+        copyBtn.setFocusPainted(false);
+        copyBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        gbc.gridx = 0; gbc.gridy = 5; gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        inputPanel.add(copyBtn, gbc);
+
+        content.add(inputPanel, BorderLayout.WEST);
+
+        // Records panel (right side)
+        JPanel recordsPanel = new JPanel(new BorderLayout(10, 10));
+        recordsPanel.setBorder(BorderFactory.createTitledBorder("Saved Keys"));
+
+        recordsArea = new JTextArea(10, 30);
         recordsArea.setEditable(false);
         recordsArea.setFont(new Font("Consolas", Font.PLAIN, 12));
-        recordsPanel.add(new JScrollPane(recordsArea), BorderLayout.CENTER);
+        recordsArea.setBackground(new Color(248, 249, 250));
+        JScrollPane scrollPane = new JScrollPane(recordsArea);
+        scrollPane.setPreferredSize(new Dimension(300, 200));
+        recordsPanel.add(scrollPane, BorderLayout.CENTER);
 
-        JPanel recBtns = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel recBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 5));
         JButton refreshBtn = new JButton("Refresh");
-        JButton clearBtn = new JButton("Clear Records");
+        JButton clearBtn = new JButton("Clear All");
+        refreshBtn.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        clearBtn.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         recBtns.add(refreshBtn);
         recBtns.add(clearBtn);
         recordsPanel.add(recBtns, BorderLayout.SOUTH);
 
-        root.add(recordsPanel, BorderLayout.SOUTH);
+        content.add(recordsPanel, BorderLayout.CENTER);
+
+        root.add(content, BorderLayout.CENTER);
+
+        // Status bar
+        JPanel statusPanel = new JPanel(new BorderLayout());
+        statusPanel.setBorder(new EmptyBorder(10, 0, 0, 0));
+        statusLabel = new JLabel("Ready");
+        statusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        statusLabel.setForeground(new Color(108, 117, 125));
+        statusPanel.add(statusLabel, BorderLayout.WEST);
+        root.add(statusPanel, BorderLayout.SOUTH);
 
         setContentPane(root);
 
         // Actions
-        generateBtn.addActionListener(new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                generateKey();
-            }
-        });
-        machineIdField.addActionListener(new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                generateKey();
-            }
-        });
-        copyBtn.addActionListener(new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                copyKey();
-            }
-        });
-        refreshBtn.addActionListener(new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                loadRecords();
-            }
-        });
-        clearBtn.addActionListener(new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                clearRecords();
-            }
-        });
+        generateBtn.addActionListener(e -> generateKey());
+        machineIdField.addActionListener(e -> generateKey());
+        copyBtn.addActionListener(e -> copyKey());
+        refreshBtn.addActionListener(e -> loadRecords());
+        clearBtn.addActionListener(e -> clearRecords());
 
         loadRecords();
     }
@@ -165,10 +188,13 @@ public class KeyGenerator extends JFrame {
         if (mid.isEmpty()) {
             JOptionPane.showMessageDialog(this,
                 "Please enter a Machine ID.", "Missing Input", JOptionPane.WARNING_MESSAGE);
+            machineIdField.requestFocus();
             return;
         }
         String key = generateLicenseKey(mid);
         licenseKeyField.setText(key);
+        statusLabel.setText("Key generated successfully");
+        statusLabel.setForeground(new Color(40, 167, 69));
     }
 
     private void copyKey() {
@@ -178,10 +204,15 @@ public class KeyGenerator extends JFrame {
                 "No key to copy.", "Nothing to Copy", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-            .setContents(new java.awt.datatransfer.StringSelection(key), null);
-        JOptionPane.showMessageDialog(this,
-            "Key copied to clipboard.", "Copied", JOptionPane.INFORMATION_MESSAGE);
+        try {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new java.awt.datatransfer.StringSelection(key), null);
+            statusLabel.setText("Key copied to clipboard");
+            statusLabel.setForeground(new Color(40, 167, 69));
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this,
+                "Failed to copy to clipboard.", "Copy Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void saveRecord() {
@@ -269,9 +300,13 @@ public class KeyGenerator extends JFrame {
 
     private String generateLicenseKey(String machineId) {
         try {
+            String secret = System.getenv("RECAP_LICENSE_SECRET");
+            if (secret == null || secret.isEmpty()) {
+                throw new RuntimeException("RECAP_LICENSE_SECRET environment variable not set");
+            }
             Mac mac = Mac.getInstance("HmacSHA256");
             SecretKeySpec keySpec = new SecretKeySpec(
-                DEVELOPER_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+                secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
             mac.init(keySpec);
             byte[] hmac = mac.doFinal(machineId.getBytes(StandardCharsets.UTF_8));
 
@@ -289,16 +324,14 @@ public class KeyGenerator extends JFrame {
             }
             return key.toString().toUpperCase();
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
-            throw new RuntimeException("HMAC-SHA256 failed", e);
+            throw new RuntimeException("HMAC-SHA256 failed: " + e.getMessage());
         }
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override public void run() {
-                KeyGenerator gen = new KeyGenerator();
-                gen.setVisible(true);
-            }
+        SwingUtilities.invokeLater(() -> {
+            KeyGenerator gen = new KeyGenerator();
+            gen.setVisible(true);
         });
     }
 }
