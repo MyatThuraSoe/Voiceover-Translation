@@ -69,7 +69,9 @@ class TTSEngineBase(ABC):
     # Smart Sync adapter interface -------------------------------------------
     def generate_channel99_voice(self, text: str, voice: str) -> str:
         """Pipeline-compatible entry: WAV at 24 kHz mono (like core.EdgeTTSEngine)."""
-        out = Path(self._work_dir()) / f"{self.name}_{abs(hash((voice, text))) & 0xFFFFFFFF:x}.wav"
+        import hashlib
+        key = hashlib.sha1(f"{self.name}|{voice}|{text}".encode("utf-8")).hexdigest()[:16]
+        out = Path(self._work_dir()) / f"{self.name}_{key}.wav"
         if out.is_file() and out.stat().st_size > 1000:
             return str(out)
         return str(self.generate(text, voice, out))
