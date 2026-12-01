@@ -941,7 +941,7 @@ def _render_title_png(text: str, output: Path, font_path: str, font_size: int, m
     # The old fixed 980x170 panel wrapped silently and shrank two-line titles.
     # Size it from the actual output width and requested font so preview and
     # final agree, and so a two-line title is not clipped by overflow:hidden.
-    panel_width = max(240, min(int(max_width), round(int(max_width) * 0.98)))
+    panel_width = max(240, min(int(max_width), round(int(max_width) * 0.98)))  # already 98%
     panel_height = max(round(120 * k), round(size * 1.30 * 2 + 2 * pad_y + 10))
     cfg = {
         "font_path": str(font_path or ""),
