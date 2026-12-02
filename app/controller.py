@@ -393,6 +393,8 @@ class App(_AppBase):
         self.title_size = tk.IntVar(value=int(self.cfg.get("title_font_size", 54)))
         self.title_box_enabled = tk.BooleanVar(value=bool(self.cfg.get("title_box_enabled", True)))
         self.title_box_opacity = tk.IntVar(value=max(0, min(100, int(self.cfg.get("title_box_opacity", 57)))))
+        self.title_box_color = tk.StringVar(value=str(self.cfg.get("title_box_color", "#000000")))
+        self.title_text_color = tk.StringVar(value=str(self.cfg.get("title_text_color", "#FFFFFF")))
         self.logo_path = tk.StringVar(value=str(self.cfg.get("logo_path", "")))
         self.logo_enabled = tk.BooleanVar(value=bool(self.cfg.get("logo_enabled", False)))
         self.logo_width_frac = tk.DoubleVar(value=float(self.cfg.get("logo_width_fraction", 0.16)))
@@ -782,8 +784,16 @@ class App(_AppBase):
         ttk.Label(title_box, text="Box opacity %").grid(row=1, column=0, sticky="w", pady=(3, 0))
         ttk.Spinbox(title_box, from_=0, to=100, width=6, textvariable=self.title_box_opacity).grid(
             row=1, column=1, sticky="w", pady=(3, 0))
+        ttk.Label(title_box, text="Box colour").grid(row=2, column=0, sticky="w", pady=(3, 0))
+        ttk.Button(title_box, textvariable=self.title_box_color,
+                   command=lambda: self._choose_title_color("box")).grid(
+            row=2, column=1, sticky="w", pady=(3, 0))
+        ttk.Label(title_box, text="Text colour").grid(row=3, column=0, sticky="w", pady=(3, 0))
+        ttk.Button(title_box, textvariable=self.title_text_color,
+                   command=lambda: self._choose_title_color("text")).grid(
+            row=3, column=1, sticky="w", pady=(3, 0))
         ttk.Label(title_box, text="Drag the title on the preview to move it", style="Muted.TLabel").grid(
-            row=2, column=0, columnspan=2, sticky="w", pady=(3, 0))
+            row=4, column=0, columnspan=2, sticky="w", pady=(3, 0))
 
         ttk.Separator(tools).grid(row=10, column=0, sticky="ew", pady=(2, 10))
         logo_header = ttk.Frame(tools)
@@ -954,6 +964,8 @@ class App(_AppBase):
         self.title_size.trace_add("write", lambda *_a: self._sync_int_slider(self.title_size, self._title_size_scale_var, "title_size_label"))
         self.title_box_enabled.trace_add("write", lambda *_a: self._title_box_changed())
         self.title_box_opacity.trace_add("write", lambda *_a: self._title_box_changed())
+        self.title_box_color.trace_add("write", lambda *_a: self._title_box_changed())
+        self.title_text_color.trace_add("write", lambda *_a: self._title_box_changed())
         self.title_text.trace_add("write", lambda *_a: self._persist_ui_state(save=False))
         self.extra_text.trace_add("write", lambda *_a: self._persist_ui_state(save=False))
         self.extra_text_size.trace_add("write", lambda *_a: self._sync_int_slider(self.extra_text_size, self._extra_size_scale_var, "extra_size_label"))
@@ -1429,13 +1441,14 @@ class App(_AppBase):
             py = oy + float(self.title_pos[1]) * ph
             fs = max(10, int(self.title_size.get() * pw / self._output_canvas()[0]))
             font = ("Myanmar Text", fs, "bold")
+            text_color = str(self.title_text_color.get() or "#FFFFFF")
             title_items = [
                 c.create_text(px+2, py+2, text=txt, fill="#000000", anchor="center", font=font,
                               width=int(pw*0.82), tags=("editor", "title")),
-                c.create_text(px, py, text=txt, fill="#ffffff", anchor="center", font=font,
+                c.create_text(px, py, text=txt, fill=text_color, anchor="center", font=font,
                               width=int(pw*0.82), tags=("editor", "title")),
             ]
-            # Recap's final title has a dark Chromium panel. Show the same on/off
+            # Recap's final title has a Chromium panel. Show the same on/off
             # choice in the preview with a stippled approximation of its opacity.
             opacity = max(0, min(100, int(self.title_box_opacity.get()))) if self.title_box_enabled.get() else 0
             if opacity:
@@ -1444,8 +1457,9 @@ class App(_AppBase):
                     pad = max(4, int(fs * 0.35))
                     stipple = ("" if opacity >= 100 else "gray75" if opacity >= 66
                                else "gray50" if opacity >= 33 else "gray25")
+                    box_color = str(self.title_box_color.get() or "#000000")
                     rect = c.create_rectangle(bbox[0]-pad, bbox[1]-pad//2, bbox[2]+pad, bbox[3]+pad//2,
-                                              fill="#000000", outline="", stipple=stipple,
+                                              fill=box_color, outline="", stipple=stipple,
                                               tags=("editor", "title_box"))
                     c.tag_lower(rect, title_items[0])
 
@@ -1563,11 +1577,20 @@ class App(_AppBase):
         try:
             self.cfg["title_box_enabled"] = bool(self.title_box_enabled.get())
             self.cfg["title_box_opacity"] = max(0, min(100, int(self.title_box_opacity.get())))
+            self.cfg["title_box_color"] = str(self.title_box_color.get())
+            self.cfg["title_text_color"] = str(self.title_text_color.get())
         except (ValueError, tk.TclError):
             return
         save_config(self.cfg)
         if hasattr(self, "preview_canvas"):
             self._redraw_editor_items()
+
+    def _choose_title_color(self, which: str) -> None:
+        from tkinter import colorchooser
+        var = self.title_box_color if which == "box" else self.title_text_color
+        value = colorchooser.askcolor(var.get(), parent=self)[1]
+        if value:
+            var.set(value)
 
     def _subtitle_changed(self) -> None:
         try:

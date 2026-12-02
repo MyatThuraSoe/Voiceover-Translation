@@ -140,6 +140,8 @@ class StylePanel(ttk.Frame):
         self.title_box_enabled = tk.BooleanVar(value=bool(app.cfg.get("title_box_enabled", True)))
         self.title_box_opacity = tk.IntVar(value=int(_clamp(
             _as_int(app.cfg.get("title_box_opacity"), 57), 0, 100)))
+        self.title_box_color = tk.StringVar(value=str(app.cfg.get("title_box_color", "#000000")))
+        self.title_text_color = tk.StringVar(value=str(app.cfg.get("title_text_color", "#FFFFFF")))
         self.title_pos = [0.50, 0.12]
         self.title_pos_vars = [tk.StringVar(value="0.50"), tk.StringVar(value="0.12")]
         self.logo_enabled = tk.BooleanVar(value=False)
@@ -228,6 +230,14 @@ class StylePanel(ttk.Frame):
         ttk.Checkbutton(title, text="Background box", variable=self.title_box_enabled,
                         command=self._changed).grid(row=3, column=0, columnspan=3, sticky="w")
         self._number(title, 4, "Box opacity %", self.title_box_opacity, 0, 100)
+        ttk.Label(title, text="Box colour").grid(row=5, column=0, sticky="w", pady=(3, 0))
+        ttk.Button(title, textvariable=self.title_box_color,
+                   command=lambda: self._choose_title_color("box")).grid(
+            row=5, column=1, sticky="w", pady=(3, 0))
+        ttk.Label(title, text="Text colour").grid(row=6, column=0, sticky="w", pady=(3, 0))
+        ttk.Button(title, textvariable=self.title_text_color,
+                   command=lambda: self._choose_title_color("text")).grid(
+            row=6, column=1, sticky="w", pady=(3, 0))
 
         row += 1
         extra = ttk.LabelFrame(self, text="Extra Text", padding=(6, 4))
@@ -403,6 +413,14 @@ class StylePanel(ttk.Frame):
         if self.on_ratio_change is not None:
             self.on_ratio_change(self, previous, current)
         else:
+            self._changed()
+
+    def _choose_title_color(self, which: str) -> None:
+        from tkinter import colorchooser
+        var = self.title_box_color if which == "box" else self.title_text_color
+        value = colorchooser.askcolor(var.get(), parent=self)[1]
+        if value:
+            var.set(value)
             self._changed()
 
     def _browse_logo(self) -> None:
@@ -730,6 +748,8 @@ class StylePanel(ttk.Frame):
             self.title_size.set(_as_int(values.get("title_size"), 54))
             self.title_box_enabled.set(bool(values.get("title_box_enabled", True)))
             self.title_box_opacity.set(int(_clamp(_as_int(values.get("title_box_opacity"), 57), 0, 100)))
+            self.title_box_color.set(str(values.get("title_box_color", "#000000")))
+            self.title_text_color.set(str(values.get("title_text_color", "#FFFFFF")))
             self.extra_text.set(str(values.get("extra_text") or ""))
             self.extra_size.set(_as_int(values.get("extra_text_size"), 42))
             self.extra_opacity.set(_as_float(values.get("extra_text_opacity"), 0.65))
@@ -801,6 +821,8 @@ class StylePanel(ttk.Frame):
             "title_position": [_as_float(v, 0.5) for v in self.title_pos],
             "title_box_enabled": bool(self.title_box_enabled.get()),
             "title_box_opacity": int(_clamp(_as_int(self.title_box_opacity.get(), 57), 0, 100)),
+            "title_box_color": str(self.title_box_color.get() or "#000000"),
+            "title_text_color": str(self.title_text_color.get() or "#FFFFFF"),
             "logo_enabled": bool(self.logo_enabled.get()),
             "logo_path": self.logo_path.get().strip() if self.logo_enabled.get() else "",
             "logo_width_fraction": _as_float(self.logo_size.get(), 0.16),
@@ -1027,11 +1049,12 @@ class RatioPreview(ttk.Frame):
 
     def _text_overlay_photo(self, kind: str, text: str, size: int, font_path: str, use_font_path: bool,
                             max_width: int, opacity: float, pw: int,
-                            box_enabled: bool = True, box_opacity: int = 57):
+                            box_enabled: bool = True, box_opacity: int = 57,
+                            box_color: str = "#000000", text_color: str = "#FFFFFF"):
         """Render text through the same Chromium PNG path used by the final render."""
         scale = max(0.05, min(1.0, pw / max(1, self._frame_size[0])))
         key = (kind, text, size, font_path, use_font_path, max_width, round(opacity, 3), scale,
-               box_enabled, box_opacity)
+               box_enabled, box_opacity, box_color, text_color)
         photo = self._text_photos.get(key)
         if photo is not None:
             return photo
@@ -1042,7 +1065,8 @@ class RatioPreview(ttk.Frame):
             if kind == "title":
                 _render_title_png(text, out, font_path, size, max_width=max_width,
                                   scale=scale, use_font_path=use_font_path,
-                                  box_enabled=box_enabled, box_opacity=box_opacity)
+                                  box_enabled=box_enabled, box_opacity=box_opacity,
+                                  box_color=box_color, text_color=text_color)
             else:
                 # The final render keeps the extra panel at 0.18 and applies
                 # the user opacity to the whole PNG in FFmpeg. Do the same here.
@@ -1135,6 +1159,8 @@ class RatioPreview(ttk.Frame):
             "title", text, size, font_path, use_font_path, int(pw * 0.78), 1.0, pw,
             box_enabled=bool(self.panel.title_box_enabled.get()),
             box_opacity=max(0, min(100, int(self.panel.title_box_opacity.get()))),
+            box_color=str(self.panel.title_box_color.get() or "#000000"),
+            text_color=str(self.panel.title_text_color.get() or "#FFFFFF"),
         )
         if photo is not None:
             self.canvas.create_image(x, y, image=photo, anchor="center", tags=("editor", "title"))
@@ -1247,6 +1273,10 @@ class RatioPreview(ttk.Frame):
                 self._subtitle_key, self._subtitle_path = ready
                 self._subtitle_busy = False
                 self._subtitle_scaled_key = None
+                # The async subtitle render just finished — trigger a redraw so
+                # the subtitle actually appears on the canvas (first draw was
+                # before Chromium finished).
+                self.after(10, self.redraw)
         if key != self._subtitle_key or not self._subtitle_path or not Path(self._subtitle_path).is_file():
             return
         width, height, x, y = subtitle_geometry(values, frame)

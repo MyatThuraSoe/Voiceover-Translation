@@ -188,6 +188,8 @@ def _render_browser_text_png(
     max_lines: int,
     single_line: bool,
     bg_alpha: float,
+    bg_color: str = "#000000",
+    text_color: str = "#FFFFFF",
     radius: int,
     padding_x: int,
     padding_y: int,
@@ -237,7 +239,7 @@ body {{ display:flex; align-items:center; justify-content:center; }}
   height:calc(100% - 8px);
   padding:{int(padding_y)}px {int(padding_x)}px;
   border-radius:{int(radius)}px;
-  background:rgba(0,0,0,{float(bg_alpha):.3f});
+  background:rgba({int(bg_color[1:3], 16)},{int(bg_color[3:5], 16)},{int(bg_color[5:7], 16)},{float(bg_alpha):.3f});
   display:flex; align-items:center; justify-content:center;
   overflow:hidden;
 }}
@@ -247,7 +249,7 @@ body {{ display:flex; align-items:center; justify-content:center; }}
   font-size:{int(font_size)}px;
   line-height:1.30;
   font-weight:{int(font_weight)};
-  color:#fff;
+  color:{text_color};
   white-space:{white_space};
   word-break:normal;
   overflow-wrap:{overflow_wrap};
@@ -313,6 +315,8 @@ def make_video_title_png(title: str, out_path: Path, cfg: dict) -> Path:
         max_lines=int(cfg.get("max_title_lines", 2)),
         single_line=False,
         bg_alpha=float(cfg.get("panel_bg_alpha", 0.57)),
+        bg_color=str(cfg.get("panel_bg_color", "#000000")),
+        text_color=str(cfg.get("panel_text_color", "#FFFFFF")),
         radius=int(cfg.get("panel_radius", 30)),
         padding_x=int(cfg.get("title_horizontal_padding", 44)),
         padding_y=int(cfg.get("title_vertical_padding", 18)),
