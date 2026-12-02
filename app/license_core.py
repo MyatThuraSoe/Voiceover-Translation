@@ -18,12 +18,17 @@ import subprocess
 import uuid
 from pathlib import Path
 
+from dotenv import load_dotenv
 from app_paths import data_root
 
 # ---------------------------------------------------------------------------
 # Developer secret (shared with the key generator).  ROTATE BEFORE SHIPPING.
 # ---------------------------------------------------------------------------
-DEVELOPER_SECRET = os.environ.get("RECAP_LICENSE_SECRET", "")
+# Load .env so the shipped .exe and local dev both have the secret available.
+load_dotenv()
+# Fallback default for shipped builds; override with RECAP_LICENSE_SECRET env var or .env.
+# ROTATE BEFORE PRODUCTION SHIPPING — do not commit to GitHub.
+DEVELOPER_SECRET = os.environ.get("RECAP_LICENSE_SECRET") or "recap-upgrade-v2-license-secret-rotate-me"
 
 LICENSE_FILE_NAME = "license.json"
 
