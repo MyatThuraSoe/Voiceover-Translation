@@ -1,6 +1,10 @@
 @echo off
 cd /d "%~dp0"
 
+REM Developer license secret (must match app/license_core.py).
+REM ROTATE THIS BEFORE PRODUCTION SHIPPING.
+set "RECAP_LICENSE_SECRET=recap-upgrade-v2-license-secret-rotate-me"
+
 echo ==========================================
 echo   RecapUpgrade License Key Generator
 echo ==========================================
