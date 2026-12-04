@@ -1258,6 +1258,11 @@ class RatioPreview(ttk.Frame):
                 except Exception:
                     path = None
                 self._subtitle_ready.append((key, path))
+                # The async subtitle render finished on a background thread.
+                # Schedule a redraw on the main thread so the subtitle
+                # actually appears on the canvas (first draw was before
+                # Chromium finished rendering).
+                self.after(0, self.redraw)
 
             threading.Thread(target=work, daemon=True).start()
         if self._subtitle_ready:
